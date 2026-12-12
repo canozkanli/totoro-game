@@ -24,7 +24,7 @@ function send(server,url='/api/session',method='POST',data=body,headers={}) {
 test('file serving is scoped to the public game and the status route never reveals the key',async()=>{
   const server=gameServer(env)
   const home=await send(server,'/','GET')
-  assert.match(home.body,/The Little Prince/)
+  assert.match(home.body,/Küçük Prens/)
   for (const path of ['/.env','/.env.example','/../server.mjs','/test/game.test.mjs','/art/%2e%2e/server.mjs']) {
     assert.equal((await send(server,path,'GET')).code,404)
   }
@@ -56,7 +56,9 @@ test('first session uses requested model, audio, actual recent passage and no cl
   assert.equal(captured.url,'https://api.openai.com/v1/realtime/calls')
   assert.equal(captured.init.headers.Authorization,'Bearer '+env.OPENAI_API_KEY)
   assert.equal(captured.session.model,'gpt-4o-mini-realtime')
-  assert.match(captured.session.instructions,/draw him a sheep/)
+  assert.match(captured.session.instructions,/Türkçe yanıtla/)
+  assert.match(captured.session.instructions,/Bana bir koyun çizer misin/)
+  assert.match(captured.session.instructions,/Kumların Arasından Bir Ses/)
   assert.equal(captured.session.audio.input.turn_detection.create_response,true)
   assert.deepEqual(captured.session.output_modalities,['audio'])
   assert.equal(result.body.includes(env.OPENAI_API_KEY),false)

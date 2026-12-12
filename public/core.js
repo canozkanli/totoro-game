@@ -49,11 +49,11 @@
       this.limit=false
       this.side=1
     }
-    load(chapter,title,utils) {
+    load(chapter,seed,utils) {
       this.utils=utils
       this.stars=Array.from({length:3},(_,i)=>{
         // Retain the original identifiers, so existing collected stars stay collected.
-        const id=utils.soliditySha3({type:'string',value:'Forest walk / '+title},
+        const id=utils.soliditySha3({type:'string',value:'Forest walk / '+seed},
           {type:'uint16',value:chapter},{type:'uint8',value:i})
         const sample=j=>Number.parseInt(id.slice(j,j+2),16)/255
         const z=this.child.z+5.6+10.2*i+sample(2)*2.45
@@ -206,26 +206,31 @@
     }
   }
 
+  // Match Turkish suffixes and unaccented keyboard input as well as older
+  // English prompts. Keep the spoken answer in the language of the book.
   const facts = [
-    [/\b(who (is|was) (the )?(author|writer)|wrote|saint.exup[eé]ry)\b/i, 'Antoine de Saint-Exupéry wrote and illustrated The Little Prince. He was a pilot himself.'],
-    [/\b(why|how)\b.*\b(leave|left|travel|wander|ran away|fly away)\b/i, 'He loved the rose but found her proud words hard to understand. Travelling helped him recognise how much she meant to him.'],
-    [/\b(sunsets?|sun going down)\b/i, 'His planet was so small that moving his chair let him watch the sunset again. He found the sight comforting when he felt lonely.'],
-    [/\b(box|draw|drew|drawing|picture|elephant|hat)\b/i, 'A box with air holes left space for the prince to imagine exactly the sheep he wanted. The pilot had finally found someone who could see beyond the lines on a page.'],
-    [/\b(baobabs?|sheep|sprouts?|roots?|muzzle)\b/i, 'A sheep could nibble the young baobabs before their roots cracked his planet. But it might eat his rose too, so the prince asked for a muzzle.'],
-    [/\b(businessman|counting|owns?|rich)\b/i, 'The businessman thinks counting the stars makes them his. The prince wonders what care the stars receive in return.'],
-    [/\b(lamplighter|lamp|lantern|light(er)?)\b/i, 'The lamplighter works for something beyond himself. The prince likes that each time the lamp is lit, a little light comes into the world.'],
-    [/\b(garden|cry|cried|many roses)\b/i, 'He thought his rose was the only one of her kind. Seeing a whole garden like her hurt, until he understood that their shared time made her special.'],
-    [/\b(wheat|golden fields?|hair)\b/i, 'The golden wheat reminds the fox of his friend’s hair. Even after they part, a breeze through a field can bring a happy memory.'],
-    [/\b(fox|tame|taming|bond|friendship|friends?)\b/i, 'For the fox, taming means slowly becoming dear to one another. Sitting together every day turns a stranger into someone you look forward to seeing.'],
-    [/\b(water|well|drink|thirst|pulley)\b/i, 'The pilot and the prince searched through the night together. With each sip they could taste the long walk under the stars and the joy of finding the well.'],
-    [/\b(rose|flower|thorn|petals?|love|responsibility|important|heart|lesson|moral|special|message|meaning)\b/i, 'The prince cared for his rose day after day. Their little rituals made her precious to him, even among thousands of flowers that looked the same.'],
-    [/\b(snake|end|died?|death|dead|back|return|home|gone|get home|disappear|laugh|stars?)\b/i, 'The pilot never sees the prince arrive home. He hopes his friend is back with the rose, and the stars remind him of the prince’s laughter.'],
-    [/\b(pilot|fly|plane|alone|engine|desert|crash|sahara|sand|narrator)\b/i, 'The pilot was flying alone when his engine broke down over the Sahara. He landed safely, but he had to repair the plane himself.'],
-    [/\b(who|planet|asteroid|prince|b-?612|from|volcano)\b/i, 'The little prince is a curious traveller from a tiny world called B-612. He tends three volcanoes and one very dear rose.']
+    [/\b(yazar|yazdi|kim yaz|kim cizdi|author|writer|wrote|saint.exupery)/, 'Küçük Prens’i Fransız yazar Antoine de Saint-Exupéry yazmış, resimlerini de kendisi çizmiş. O da bir pilotmuş.'],
+    [/\b(ayril|birak|terk|neden gitti|niye gitti|yola cik|leave|left|travel|wander|ran away|fly away)/, 'Küçük Prens gülünü çok seviyormuş. Ama onun gururlu sözlerinin ardındaki sevgiyi o zamanlar henüz anlayamıyormuş.'],
+    [/\b(gunes|gun bat|kirk dort|44|sunset|sun going down)/, 'Gezegeni öyle küçükmüş ki sandalyesini biraz kaydırınca güneşin batışını yeniden görebiliyormuş. Üzüldüğünde bu ona iyi gelirmiş.'],
+    [/\b(fil(?:i|in|e|ler)?\b|sapka|boa|elephant|hat)/, 'Büyükler resmin dış çizgilerine bakıp bir şapka görmüşler. Küçük Prens ise boa yılanının karnındaki fili hemen fark etmiş.'],
+    [/\b(kutu|ciz|resim|box|draw|drew|picture)/, 'Pilot, üstünde üç delik olan bir kutu çizmiş. Böylece Küçük Prens kutunun içinde tam istediği gibi bir koyun hayal edebilmiş.'],
+    [/\b(baobab|koyun|kuzu|filiz|kokler|agizlik|sheep|sprout|roots|muzzle)/, 'Koyun, baobab filizlerini büyüyüp gezegeni parçalamadan yiyebilirmiş. Ama ya gülü de yerse? İşte Küçük Prens ağızlığı bunun için istemiş.'],
+    [/\b(is adam|isadam|sayiyor|saymak|businessman|counting|owns|rich)/, 'İş adamı, saydığı yıldızların kendisine ait olduğunu sanıyormuş. Küçük Prens ise onun yıldızlara nasıl bir faydası dokunduğunu merak etmiş.'],
+    [/\b(fener|lamba|isikci|lamplighter|lamp|lantern|light)/, 'Fenerci yalnızca kendisini düşünmüyormuş. Feneri her yaktığında bir başkasının da yolunu aydınlatabilirmiş. Küçük Prens onu bu yüzden sevmiş.'],
+    [/\b(bahce|agla|bes bin|5000|garden|cry|cried|many roses)/, 'Küçük Prens kendi gülünün dünyada bir tane olduğunu sanıyormuş. Bahçede binlercesini görünce üzülmüş. Gülünü eşsiz kılanın birlikte geçirdikleri zaman olduğunu sonradan anlamış.'],
+    [/\b(bugday|basak|saclar|wheat|golden field|hair)/, 'Buğday başakları Küçük Prens’in saçları gibi altın sarısıymış. Artık rüzgâr başakları salladıkça tilki dostunu hatırlayacakmış.'],
+    [/\b(tilki|evcil|bag kur|dost|arkadas|fox|tam[ei]|bond|friend)/, 'Tilkiye göre evcilleştirmek, birbirine zaman ayırıp bağ kurmakmış. Düşünsene, önce hiç tanımadığın biri, sonra her gün yolunu gözlediğin dostun oluyor.'],
+    [/\b(kuyu|su\b|suyu|suda|susuz|icti|icme|cikrik|kova|water|well|drink|thirst|pulley)/, 'O kuyuya ulaşmak için pilotla Küçük Prens bütün gece birlikte yürümüşler. Suyun tadında yıldızlar, dostlukları ve kovayı çeken ellerin emeği de varmış.'],
+    [/\b(yilan|sonu|oldu mu|olmus mu|olum|don|evine|kaybol|kahkaha|yildiz|snake|end|died|death|dead|back|return|home|gone|disappear|laugh|star)/, 'Pilot onun eve vardığını görememiş. Yine de küçük dostunun gülüne kavuştuğuna inanmak istiyor. Yıldızlara bakınca onun kahkahasını duyuyor.'],
+    [/\b(gul|cicek|diken|sevgi|seviyor|sorumlu|kalp|onem|deger|ozel|essiz|ders|mesaj|rose|flower|thorn|petal|love|responsibility|important|heart|lesson|moral|special|message|meaning)/, 'Küçük Prens her sabah gülünü sulamış, onu dinlemiş, rüzgârdan korumuş. Onca gülün arasında kendi gülünü biricik yapan, ona verdiği emekmiş.'],
+    [/\b(pilot|ucak|ucag|yalniz|motor|col|sahra|kum|anlatici|fly|plane|alone|engine|desert|crash|sahara|sand|narrator)/, 'Pilot Sahra Çölü’nün üzerinde tek başına uçarken motoru bozulmuş. Kumlara güvenle inmiş ama uçağı onarmak için yanında kimse yokmuş.'],
+    [/\b(gezegen|prens|asteroit|yanardag|b.?612|nereden|who|planet|asteroid|prince|from|volcano)/, 'Küçük Prens, B altı yüz on iki adlı küçücük bir gezegenden gelen meraklı bir yolcu. Evinde üç yanardağı ve çok sevdiği bir gülü var.']
   ]
   function answer(question) {
-    return facts.find(([pattern])=>pattern.test(question))?.[1] ||
-      'I only know a few questions on this walk. Try asking me about the pilot, the rose, the sheep or the fox.'
+    const input=question.toLocaleLowerCase('tr-TR').replaceAll('ı','i')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    return facts.find(([pattern])=>pattern.test(input))?.[1] ||
+      'Bunu henüz bilmiyorum, Mei. İstersen bana pilotu, gülü, koyunu ya da tilkiyi sorabilirsin.'
   }
   const api={Trail,Reader,answer,distance,cap,clamp,mix,approach,turn,centre,tangent,crossing,onBridge,bridgeY,width,edge,elevation,groveRandom}
   if (typeof module !== 'undefined') module.exports=api

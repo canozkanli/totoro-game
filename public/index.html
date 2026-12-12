@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="tr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#123d36">
-  <title>The Little Prince · A walk with Totoro</title>
+  <title>Küçük Prens · Totoro’yla Bir Yürüyüş</title>
   <link rel="icon" href="art/leaf.svg">
   <link rel="stylesheet" href="style.css">
   <script defer src="vendor/web3.min.js"></script>
@@ -48,34 +48,34 @@
       <path fill="#4d7043" d="M44 43Q44 19 49 13Q55 28 44 43M41 47Q53 36 63 38Q58 48 41 47M17 71Q40 58 54 70Q26 77 17 71"/></symbol>
   </svg>
 
-  <main id="game" aria-label="A forest walk with Mei and Totoro">
-    <canvas id="forest" aria-label="Mei and Totoro on a forest trail. Walk with W A S D or tap the path. Drag to look around."></canvas>
+  <main id="game" aria-label="Mei ve Totoro’yla ormanda yürüyüş">
+    <canvas id="forest" aria-label="Mei ile Totoro orman yolunda. Yürümek için W A S D tuşlarını kullan veya patikaya dokun. Etrafa bakmak için sürükle."></canvas>
     <div class="shade"></div>
     <header>
-      <button id="chapters" title="Browse chapters (C)" aria-label="Browse chapters">
+      <button id="chapters" title="Bölümler (C)" aria-label="Bölümler">
         <svg class="book-icon"><use href="#book"/></svg>
         <span class="heading">
-          <span class="book-title">The Little Prince</span>
-          <span class="chapter-line"><span id="chapter">Chapter 1</span><i></i><span id="chapterName">A Voice in the Sand</span><svg class="icon"><use href="#chevron"/></svg></span>
+          <span class="book-title">Küçük Prens</span>
+          <span class="chapter-line"><span id="chapter">1. Bölüm</span><i></i><span id="chapterName">Kumların Arasından Bir Ses</span><svg class="icon"><use href="#chevron"/></svg></span>
           <span id="progress"></span>
         </span>
       </button>
-      <nav aria-label="Game controls">
-        <button id="score" class="glass" title="Stars found" aria-label="Show collected stars"><svg class="icon"><use href="#star"/></svg><span id="count">0</span><span class="total">/ 24</span></button>
-        <button class="glass circle" id="sound" title="Mute (M)" aria-label="Mute"><svg class="icon"><use href="#volume"/></svg></button>
-        <button class="glass circle" id="screen" title="Full screen (F)" aria-label="Full screen"><svg class="icon"><use href="#expand"/></svg></button>
-        <button class="glass circle" id="options" title="Settings and controls" aria-label="Settings and controls"><svg class="icon"><use href="#settings"/></svg></button>
+      <nav aria-label="Oyun kontrolleri">
+        <button id="score" class="glass" title="Toplanan yıldızlar" aria-label="Toplanan yıldızları göster"><svg class="icon"><use href="#star"/></svg><span id="count">0</span><span class="total">/ 24</span></button>
+        <button class="glass circle" id="sound" title="Sesi kapat (M)" aria-label="Sesi kapat"><svg class="icon"><use href="#volume"/></svg></button>
+        <button class="glass circle" id="screen" title="Tam ekran (F)" aria-label="Tam ekran"><svg class="icon"><use href="#expand"/></svg></button>
+        <button class="glass circle" id="options" title="Ayarlar ve kontroller" aria-label="Ayarlar ve kontroller"><svg class="icon"><use href="#settings"/></svg></button>
       </nav>
     </header>
-    <div id="graphicsError" role="alert" hidden>To see the forest, enable WebGL 2 in your browser and reload.</div>
+    <div id="graphicsError" role="alert" hidden>Ormanı görmek için tarayıcında WebGL 2’yi etkinleştirip sayfayı yenile.</div>
     <div id="toast" role="status" hidden></div>
 
-    <section id="deck" aria-label="Story controls">
+    <section id="deck" aria-label="Masal kontrolleri">
       <div class="move">
-        <div class="keys" aria-label="Movement keys">
-          <button data-dir="w" aria-label="Walk forward">W</button><button data-dir="a" aria-label="Walk left">A</button>
-          <button data-dir="s" aria-label="Walk back">S</button><button data-dir="d" aria-label="Walk right">D</button>
-        </div><span>Move · Drag to look</span>
+        <div class="keys" aria-label="Yön tuşları">
+          <button data-dir="w" aria-label="İleri yürü">W</button><button data-dir="a" aria-label="Sola yürü">A</button>
+          <button data-dir="s" aria-label="Geri yürü">S</button><button data-dir="d" aria-label="Sağa yürü">D</button>
+        </div><span>Yürü · Sürükle ve bak</span>
       </div>
       <article class="paper" id="caption">
         <div class="portrait" aria-hidden="true"><span></span><svg><use href="#sprig"/></svg></div>
@@ -84,52 +84,52 @@
           <p id="line" aria-live="polite"></p>
         </div>
         <div class="transport">
-          <button class="circle solid" id="toggle" title="Play story (Space)" aria-label="Play story"><svg class="icon"><use href="#play"/></svg></button>
-          <button id="next" title="Next passage (N)" aria-label="Next passage"><svg class="icon"><use href="#forward"/></svg></button>
+          <button class="circle solid" id="toggle" title="Masalı başlat (Boşluk)" aria-label="Masalı başlat"><svg class="icon"><use href="#play"/></svg></button>
+          <button id="next" title="Sonraki pasaj (N)" aria-label="Sonraki pasaj"><svg class="icon"><use href="#forward"/></svg></button>
         </div>
       </article>
-      <button id="ask" title="Ask Totoro a question (Q)" aria-label="Ask Totoro a question">
+      <button id="ask" title="Totoro’ya soru sor (Q)" aria-label="Totoro’ya soru sor">
         <span class="round-mic"><svg class="icon"><use href="#mic"/></svg></span>
-        <span>Ask Totoro <kbd>Q</kbd></span>
+        <span>Totoro’ya sor <kbd>Q</kbd></span>
       </button>
     </section>
 
     <dialog id="panel" class="paper" aria-labelledby="panelTitle">
-      <button class="close circle" id="close" aria-label="Close"><svg class="icon"><use href="#close-icon"/></svg></button>
+      <button class="close circle" id="close" aria-label="Kapat"><svg class="icon"><use href="#close-icon"/></svg></button>
       <h2 id="panelTitle"></h2>
       <div id="contents" hidden>
-        <p>Choose a chapter. Walk over the three golden stars in each one to collect them.</p>
+        <p>Bir bölüm seç. Her bölümdeki üç altın yıldızı üzerlerinden geçerek toplayabilirsin.</p>
         <div id="chapterList"></div>
-        <div class="byline">A retelling of Antoine de Saint-Exupéry’s story</div>
+        <div class="byline">Antoine de Saint-Exupéry’nin eserinden uyarlanmıştır.</div>
       </div>
       <div id="preferences" hidden>
-        <label class="setting">Narrator voice <input type="checkbox" id="spoken" checked></label>
-        <label class="setting">Forest sounds <input type="checkbox" id="ambience" checked></label>
-        <label class="setting">Walk automatically <input type="checkbox" id="auto"></label>
-        <label class="setting">Reading speed <select id="speed"><option value="0.8">Slower</option><option value="1" selected>Normal</option><option value="1.25">Faster</option></select></label>
-        <div class="guide"><div aria-hidden="true"></div><h3>Walking as Mei</h3></div>
-        <p>Use <strong>W A S D</strong>, arrow keys or tap the path. Hold <strong>Shift</strong> to run. Stay close to Totoro.</p>
-        <p>Drag to turn the camera. Scroll to zoom. Press <strong>R</strong> or double-tap to look down the trail again.</p>
-        <p><strong>Space</strong> plays or pauses. <strong>N</strong> skips ahead. <strong>C</strong> opens chapters. <strong>Q</strong> asks Totoro a question. <strong>Esc</strong> closes a panel.</p>
-        <button class="textbutton" id="restart">Read from the beginning</button>
+        <label class="setting">Türkçe sesli anlatım <input type="checkbox" id="spoken" checked></label>
+        <label class="setting">Orman sesleri <input type="checkbox" id="ambience" checked></label>
+        <label class="setting">Otomatik yürüyüş <input type="checkbox" id="auto"></label>
+        <label class="setting">Anlatım hızı <select id="speed"><option value="0.8">Yavaş</option><option value="1" selected>Normal</option><option value="1.25">Hızlı</option></select></label>
+        <div class="guide"><div aria-hidden="true"></div><h3>Mei’yle yürüyüş</h3></div>
+        <p>Yürümek için <strong>W A S D</strong> veya yön tuşlarını kullan. İstersen patikaya da dokunabilirsin. Koşmak için <strong>Shift</strong> tuşunu basılı tut. Totoro’dan çok uzaklaşma.</p>
+        <p>Kamerayı çevirmek için sürükle, yakınlaştırmak için fare tekerleğini kullan. Yeniden patikaya bakmak için <strong>R</strong> tuşuna bas veya ekrana iki kez dokun.</p>
+        <p><strong>Boşluk</strong> ile masalı başlatıp duraklatabilirsin. <strong>N</strong> sonraki pasaja geçer, <strong>C</strong> bölümleri açar. Totoro’ya soru sormak için <strong>Q</strong>, pencereyi kapatmak için <strong>Esc</strong> tuşuna bas.</p>
+        <button class="textbutton" id="restart">Masalı baştan dinle</button>
       </div>
       <div id="questions" hidden>
         <div id="mode"></div>
         <p id="prompt" role="status"></p>
-        <button id="speak" class="solid"><svg class="icon"><use href="#mic"/></svg><span>Speak</span></button>
+        <button id="speak" class="solid"><svg class="icon"><use href="#mic"/></svg><span>Konuş</span></button>
         <form id="inquiry">
-          <input id="input" type="text" autocomplete="off" maxlength="260" aria-label="Your question" placeholder="Type a question…" required>
-          <button type="submit" class="circle solid" aria-label="Send question"><svg class="icon"><use href="#send"/></svg></button>
+          <input id="input" type="text" autocomplete="off" maxlength="260" aria-label="Sorun" placeholder="Sorunu yaz…" required>
+          <button type="submit" class="circle solid" aria-label="Soruyu gönder"><svg class="icon"><use href="#send"/></svg></button>
         </form>
         <button class="suggestion" id="suggest"></button>
         <div class="voice-controls" id="voiceControls" hidden>
-          <button class="textbutton" id="checkVoice">Check connection</button>
-          <button class="textbutton" id="changeMode">Use built-in answers</button>
+          <button class="textbutton" id="checkVoice">Bağlantıyı denetle</button>
+          <button class="textbutton" id="changeMode">Hazır yanıtları kullan</button>
         </div>
         <p id="notice" class="byline"></p>
       </div>
     </dialog>
-    <noscript>Please enable JavaScript to walk with Totoro.</noscript>
+    <noscript>Totoro’yla yürümek için JavaScript’i etkinleştir.</noscript>
   </main>
 </body>
 </html>

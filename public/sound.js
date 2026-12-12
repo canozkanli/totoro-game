@@ -1,11 +1,24 @@
 (() => {
   'use strict'
-  // Word boundaries are used on platforms that provide them. Otherwise we
-  // restart just the interrupted passage, without skipping any words.
+  const locale='tr-TR'
+  const isTurkish=voice=>/^tr(?:[-_]|$)/i.test(voice.lang)
+  function storyteller(voices) {
+    const available=voices.filter(isTurkish)
+    return available.find(v=>v.localService && v.default) ||
+      available.find(v=>v.localService) || available.find(v=>v.default) || available[0]
+  }
+
+  // Turkish voices may appear after the page loads. Keep any pending request
+  // cancellable so opening the question panel always silences the narrator.
   class Speaker {
-    constructor(settings) { this.settings=settings }
+    constructor(settings,unavailable=()=>{}) {
+      this.settings=settings
+      this.unavailable=unavailable
+      window.speechSynthesis?.getVoices()
+    }
     stop() {
       this.token=null
+      this.cancelWait?.()
       clearTimeout(this.timer)
       if (this.utterance) window.speechSynthesis?.cancel()
       this.utterance=null
@@ -14,7 +27,7 @@
       this.stop()
       const {muted,spoken,speed} = this.settings
       const token = this.token = {}
-      const length = 900 + text.split(/\s+/).length * 445 / speed
+      const length = 900 + Math.max(text.split(/\s+/).length*445,text.length*65)/speed
       const finish = (delay=650) => {
         if (token!==this.token) return
         this.token=null
@@ -22,34 +35,61 @@
         clearTimeout(this.timer)
         this.timer=setTimeout(done,delay)
       }
-      const captions = () => {
+      const captions = (warn=false) => {
         if (token!==this.token) return
+        this.utterance=null
+        if (warn && !this.warned) {
+          this.warned=true
+          this.unavailable()
+        }
         clearTimeout(this.timer)
         this.timer=setTimeout(()=>finish(0),length)
       }
       const synth=window.speechSynthesis
-      if (muted || !spoken || !synth || !window.SpeechSynthesisUtterance) return captions()
-      const voice = new SpeechSynthesisUtterance(text)
-      this.utterance=voice
-      const voices=synth.getVoices().filter(v=>/^en[-_]/i.test(v.lang))
-      const chosen=['Daniel','Oliver','Aaron','Samantha','Google UK English Male','Microsoft Ryan','Alex']
-        .map(name=>voices.find(v=>v.name.includes(name))).find(Boolean) || voices.find(v=>v.localService) || voices[0]
-      if (chosen) voice.voice=chosen
-      voice.lang=chosen?.lang || 'en-US'
-      voice.rate=.91*speed
-      voice.pitch=.92
-      voice.onboundary=e=>{
-        if (this.token===token && e.name==='word' && Number.isInteger(e.charIndex)) word(e.charIndex)
+      if (muted || !spoken) return captions()
+      if (!synth || !window.SpeechSynthesisUtterance) return captions(true)
+      const speak=chosen=>{
+        if (token!==this.token) return
+        this.cancelWait?.()
+        const voice=new window.SpeechSynthesisUtterance(text)
+        this.utterance=voice
+        voice.lang=locale
+        if (chosen) voice.voice=chosen
+        voice.rate=.91*speed
+        voice.pitch=.92
+        voice.onboundary=e=>{
+          if (this.utterance===voice && e.name==='word' && Number.isInteger(e.charIndex)) word(e.charIndex)
+        }
+        voice.onend=()=>{if(this.utterance===voice) finish()}
+        voice.onerror=()=>{if(this.utterance===voice) captions(true)}
+        // Some engines accept a request without ever dispatching an event.
+        this.timer=setTimeout(()=>{
+          if (token!==this.token) return
+          finish(0)
+          synth.cancel()
+        },length*2+2500)
+        try { synth.speak(voice) } catch { captions(true) }
       }
-      voice.onend=()=>finish()
-      voice.onerror=captions
-      // Some engines accept an utterance without ever dispatching events.
-      this.timer=setTimeout(()=>{
-        if (this.token!==token) return
-        finish(0)
-        synth.cancel()
-      },length*2+2500)
-      try { synth.speak(voice) } catch { captions() }
+      const chosen=storyteller(synth.getVoices())
+      if (chosen) return speak(chosen)
+      const ready=()=>{
+        const voice=storyteller(synth.getVoices())
+        if (voice) speak(voice)
+      }
+      const timeout=setTimeout(()=>{
+        if (token!==this.token) return
+        this.cancelWait?.()
+        const voices=synth.getVoices(), voice=storyteller(voices)
+        // Engines that expose no list can still select a voice by language.
+        if (voice || !voices.length) speak(voice)
+        else captions(true)
+      },850)
+      this.cancelWait=()=>{
+        clearTimeout(timeout)
+        synth.removeEventListener?.('voiceschanged',ready)
+        this.cancelWait=null
+      }
+      synth.addEventListener?.('voiceschanged',ready)
     }
   }
 
@@ -114,5 +154,5 @@
       for (const [i,f] of [659.25,987.77,1318.51].entries()) this.tone(f,f,i*.092,.75,.105)
     }
   }
-  window.AudioGarden={Speaker,Woods}
+  window.AudioGarden={Speaker,Woods,locale}
 })()

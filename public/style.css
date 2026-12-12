@@ -55,7 +55,7 @@ canvas:active {cursor:grabbing}
 .guide {display:flex;align-items:center;gap:13px;margin-top:20px}
 .guide div {width:64px;height:64px;border-radius:50%;background:#edd38e url(art/portraits.webp) right center / 200% 100%}
 #preferences .guide h3 {margin:0}
-#toast {position:absolute;left:50%;top:19%;transform:translateX(-50%);white-space:nowrap;text-align:center;padding:10px 20px;background:#173d34ed;box-shadow:0 3px 16px #07261636;border:1px solid var(--border);border-radius:30px;font-weight:600;pointer-events:none;font-size:14px}
+#toast {position:absolute;left:50%;top:19%;transform:translateX(-50%);width:max-content;max-width:90%;text-align:center;padding:10px 20px;background:#173d34ed;box-shadow:0 3px 16px #07261636;border:1px solid var(--border);border-radius:30px;font-weight:600;pointer-events:none;font-size:14px}
 #deck {position:absolute;left:50%;transform:translateX(-50%);bottom:max(4.2vh,env(safe-area-inset-bottom));width:min(100% - var(--gap)*2, 1510px);justify-content:space-between;pointer-events:none}
 .move,#ask {display:grid;place-items:center;gap:10px;width:14%;font-weight:600;font-size:16px;text-shadow:0 1px 6px #051c15,0 0 12px #051c15}
 .move>span {white-space:nowrap;font-size:clamp(11px,1vw,15px)}

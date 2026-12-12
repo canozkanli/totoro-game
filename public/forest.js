@@ -264,7 +264,7 @@
         const problem=()=>{
           const msg=document.getElementById('graphicsError')
           msg.hidden=false
-          msg.textContent='Could not load the forest. Open the single-file game or start the local server.'
+          msg.textContent='Orman yüklenemedi. Tek dosyalık oyunu aç veya yerel sunucuyu başlat.'
         }
         try {
           const gl=canvas.getContext('webgl2',{alpha:false,antialias:true})

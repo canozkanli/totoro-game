@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
@@ -41,9 +42,9 @@ test('all 24 Web3 stars are distinct, deterministic, reachable and collectible o
   assert.equal(Web3.version,'1.10.4')
   for (const [i,chapter] of chapters.entries()) {
     const trail=new Trail()
-    trail.load(i,chapter.title,Web3.utils)
+    trail.load(i,chapter.seed,Web3.utils)
     const all=trail.stars
-    trail.load(i,chapter.title,Web3.utils)
+    trail.load(i,chapter.seed,Web3.utils)
     assert.deepEqual(trail.stars,all)
     for (const star of all) {
       assert.match(star.id,/^0x[0-9a-f]{64}$/)
@@ -55,6 +56,9 @@ test('all 24 Web3 stars are distinct, deterministic, reachable and collectible o
     }
   }
   assert.equal(found.size,24)
+  // Captured from the original English edition, before localizing its titles.
+  assert.equal(createHash('sha256').update([...found].join(',')).digest('hex'),
+    'a16e9595eaf8f2056dc4d0e11d3964a36ff110213ebc5ee600c17506c555f7b8')
 })
 
 test('question suspends playback, holds across tab changes, and resumes at the interrupted word',()=>{
@@ -62,7 +66,8 @@ test('question suspends playback, holds across tab changes, and resumes at the i
   const r=new Reader(pages,speech,()=>{})
   r.play()
   const first=speech.reads[0]
-  const start=first.text.indexOf('Sahara')
+  const start=first.text.indexOf('Sahra')
+  assert.ok(start>0)
   first.word(start)
   r.hold('question')
   r.hold('hidden')
@@ -112,9 +117,12 @@ test('jumping mid-question cannot let an old callback skip the next chapter',()=
 })
 
 test('each built-in question gets its own relevant answer',()=>{
-  const words=['engine','baobabs','proud','lamplighter','garden','fox','well','hopes']
+  const words=['motor','baobab','gururlu','fenerci','bahçede','tilki','kuyu','kavuştuğuna']
   chapters.forEach((c,i)=>assert.match(answer(c.question),new RegExp(words[i],'i')))
-  assert.match(answer('What else can I ask?'),/only know/)
+  assert.match(answer('Başka ne sorabilirim?'),/henüz bilmiyorum/)
+  assert.match(answer('TİLKİ NE ANLATTI?'),/Tilki/)
+  assert.match(answer('Pilot nicin colde kaldi?'),/motor/)
+  assert.match(answer('What did the fox teach him?'),/Tilki/)
 })
 
 function voiceHarness() {
@@ -172,9 +180,9 @@ test('cancelled speech and microphone prompts cannot restart or leak into a new 
 
 test('built-in Q&A finishes only when the spoken answer ends',async()=>{
   const {q,events}=voiceHarness()
-  await q.start(false,'What did the fox teach him?')
+  await q.start(false,'Tilki ona ne öğretti?')
   assert.equal(q.speaker.reads.length,1)
-  assert.match(q.speaker.reads[0].text,/fox/)
+  assert.match(q.speaker.reads[0].text,/Tilki/)
   assert.equal(q.closed,false)
   q.speaker.reads[0].done()
   assert.equal(events.at(-1),'completed')
@@ -241,6 +249,6 @@ test('rejected API key is reported privately and never shown as connected',async
   await h.q.start(true,'',true)
   assert.equal(state.closed,true)
   assert.equal(h.events.at(-1)[0],'failed')
-  assert.match(h.events.at(-1)[1],/rejected the API key/)
+  assert.match(h.events.at(-1)[1],/API anahtarını kabul etmedi/)
   assert.ok(!h.events.includes('completed'))
 })
