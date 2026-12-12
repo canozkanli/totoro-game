@@ -56,9 +56,14 @@ async function exchange(offer, page, env, request, signal) {
     const unavailable = [400,403,404,410,422].includes(result.status) &&
       (['model_not_found','unsupported_model','model_deprecated','invalid_model'].includes(error?.code)
         || error?.param === 'model' || /model.+(unavailable|not found|not exist|not supported|deprecated|invalid|access)|invalid model/i.test(error?.message || ''))
-    if (!unavailable) break
+    if (unavailable) continue
+    if (result.status===401) return {error:'key'}
+    if (result.status===403) return {error:'access'}
+    if (error?.code==='insufficient_quota') return {error:'quota'}
+    if (result.status===429) return {error:'busy'}
+    return {error:'upstream'}
   }
-  throw Error('Session unavailable')
+  return {error:'model'}
 }
 
 export function gameServer(env = process.env, request = fetch) {
@@ -76,14 +81,14 @@ export function gameServer(env = process.env, request = fetch) {
     const host = req.headers.host || ''
     if (!/^(127\.0\.0\.1|localhost)(:\d{1,5})?$/.test(host)) return reply(403,'Local requests only')
     if (req.method === 'GET' && req.url === '/api/status') {
-      return json(200, {live:!!env.OPENAI_API_KEY})
+      return json(200, {live:!!env.OPENAI_API_KEY?.trim()})
     }
     if (req.method === 'POST' && req.url === '/api/session') {
       if (req.headers.origin !== 'http://' + host ||
           req.headers['content-type']?.split(';')[0] !== 'application/json') return reply(403,'Origin denied')
-      if (!env.OPENAI_API_KEY) return reply(503,'Live voice is not configured')
+      if (!env.OPENAI_API_KEY?.trim()) return json(503,{error:'missing'})
       while (attempts.length && Date.now()-attempts[0] > 60000) attempts.shift()
-      if (active >= 3 || attempts.length >= 12) return reply(429,'Try again in a minute')
+      if (active >= 3 || attempts.length >= 12) return json(429,{error:'busy'})
       let data
       try {
         let body = ''
@@ -103,8 +108,8 @@ export function gameServer(env = process.env, request = fetch) {
       try {
         const result = await exchange(data.sdp,data.page,env,request,
           AbortSignal.any([control.signal,AbortSignal.timeout(23000)]))
-        return json(200,result)
-      } catch { return reply(502,'Could not start a live voice session') }
+        return json(result.error?502:200,result)
+      } catch { return json(502,{error:'network'}) }
       finally { active-- }
     }
     if (req.method !== 'GET') return reply(405,'Method not allowed')

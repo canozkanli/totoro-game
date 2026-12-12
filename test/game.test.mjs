@@ -176,3 +176,68 @@ test('built-in Q&A finishes only when the spoken answer ends',async()=>{
   q.speaker.reads[0].done()
   assert.equal(events.at(-1),'completed')
 })
+
+function fakeRealtime(h, result={model:'gpt-4o-mini-realtime',sdp:'v=0'}) {
+  const channel={sent:[],send(data){this.sent.push(JSON.parse(data))},close(){this.closed=true}}
+  const track={enabled:true,stop(){this.stopped=true}}
+  const state={channel,track,micRequests:0}
+  h.context.document={body:{append(){}},createElement:()=>({pause(){},remove(){}})}
+  h.context.navigator={mediaDevices:{getUserMedia:async()=>{
+    state.micRequests++
+    return {getTracks:()=>[track],getAudioTracks:()=>[track]}
+  }}}
+  h.context.RTCPeerConnection=class {
+    addTransceiver(type,options){state.direction=options.direction}
+    addTrack(t){assert.equal(t.enabled,false)}
+    createDataChannel(){return channel}
+    async createOffer(){return {type:'offer',sdp:'v=0'}}
+    async setLocalDescription(sdp){this.localDescription=sdp}
+    async setRemoteDescription(sdp){state.answer=sdp}
+    close(){state.closed=true}
+  }
+  h.context.fetch=async(url,options)=>{
+    assert.equal(url,'/api/session')
+    assert.deepEqual(JSON.parse(options.body),{sdp:'v=0',page:0})
+    return Response.json(result,{status:result.error?502:200})
+  }
+  return state
+}
+
+test('connection check waits for session.created and sends no question or microphone audio',async()=>{
+  const harness=voiceHarness()
+  const state=fakeRealtime(harness)
+  await harness.q.start(true,'',true)
+  assert.equal(state.direction,'recvonly')
+  assert.equal(state.answer.type,'answer')
+  state.channel.onopen()
+  assert.equal(harness.q.closed,false)
+  state.channel.onmessage({data:JSON.stringify({type:'session.created'})})
+  assert.equal(state.micRequests,0)
+  assert.deepEqual(state.channel.sent,[])
+  assert.equal(state.closed,true)
+  assert.equal(harness.events.at(-1),'completed')
+})
+
+test('live microphone starts on the open channel and stops when the question ends',async()=>{
+  const h=voiceHarness()
+  const state=fakeRealtime(h)
+  await h.q.start(true)
+  assert.equal(state.micRequests,1)
+  assert.equal(state.track.enabled,false)
+  state.channel.onopen()
+  assert.equal(state.track.enabled,true)
+  h.q.event({type:'input_audio_buffer.speech_stopped'})
+  assert.equal(state.track.stopped,true)
+  assert.equal(h.events.at(-1)[0],'thinking')
+  h.q.close()
+})
+
+test('rejected API key is reported privately and never shown as connected',async()=>{
+  const h=voiceHarness()
+  const state=fakeRealtime(h,{error:'key'})
+  await h.q.start(true,'',true)
+  assert.equal(state.closed,true)
+  assert.equal(h.events.at(-1)[0],'failed')
+  assert.match(h.events.at(-1)[1],/rejected the API key/)
+  assert.ok(!h.events.includes('completed'))
+})

@@ -2,6 +2,15 @@
   'use strict'
   const Recognition=window.SpeechRecognition || window.webkitSpeechRecognition
   const stopMic=stream=>stream?.getTracks().forEach(track=>track.stop())
+  const errors=new Map([
+    ['missing','Start the game with the live voice launcher to connect to OpenAI.'],
+    ['key','OpenAI rejected the API key. Restart the launcher with a valid key.'],
+    ['access','Your API project cannot use Realtime. Check its permissions.'],
+    ['quota','OpenAI reports no available quota. Check your API project’s billing and limits.'],
+    ['busy','Too many requests. Wait a minute and try again.'],
+    ['model','The configured Realtime models are unavailable for this project.'],
+    ['network','The game server could not reach OpenAI. Check your internet connection.']
+  ])
 
   class Question {
     constructor({page,settings,update,complete,failed}) {
@@ -63,9 +72,10 @@
       this.watch(22000,()=>this.fail('Listening timed out. Try speaking again.'))
       try {rec.start()} catch {this.fail('Speech recognition is unavailable. You can type a question instead.')}
     }
-    async start(live,text='') {
+    async start(live,text='',checkOnly=false) {
       if (!live) return text ? this.local(text) : this.recognize()
-      this.update('connecting','Moss is getting ready…')
+      this.checkOnly=checkOnly
+      this.update('connecting',checkOnly?'Checking the OpenAI voice connection…':'Moss is getting ready…')
       this.watch(30000,()=>this.fail('Connection timed out. You can try again or use built-in answers.'))
       try {
         const pc=this.connection=new RTCPeerConnection()
@@ -82,7 +92,7 @@
         pc.onconnectionstatechange=()=>{
           if (pc.connectionState==='failed') this.fail('The voice connection was lost. Try again.')
         }
-        if (text) pc.addTransceiver('audio',{direction:'recvonly'})
+        if (text || checkOnly) pc.addTransceiver('audio',{direction:'recvonly'})
         else {
           const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false})
           if (this.closed) return stopMic(stream)
@@ -95,7 +105,7 @@
         dc.onclose=()=>{if (!this.drained) this.fail('The voice session closed. Please try again.')}
         dc.onerror=()=>this.fail('Unable to connect to voice chat. Try again.')
         dc.onopen=()=>{
-          if (this.closed) return
+          if (this.closed || checkOnly) return
           if (text) {
             this.thinking()
             dc.send(JSON.stringify({type:'conversation.item.create',item:{
@@ -115,8 +125,11 @@
         await pc.setLocalDescription(offer)
         if (this.closed) return
         const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},
-          signal:this.abort.signal,body:JSON.stringify({sdp:offer.sdp,page:this.page})})
-        if (!r.ok) return this.fail('Live answers are unavailable. Try again or use the built-in answers.')
+          signal:this.abort.signal,body:JSON.stringify({sdp:pc.localDescription?.sdp || offer.sdp,page:this.page})})
+        if (!r.ok) {
+          const data=await r.json().catch(()=>({}))
+          return this.fail(errors.get(data.error) || 'Live answers are unavailable. Try again or use the built-in answers.')
+        }
         const {sdp,model}=await r.json()
         if (this.closed) return
         this.model=model
@@ -135,6 +148,9 @@
     event(e) {
       if (this.closed) return
       switch (e.type) {
+        case 'session.created':
+          if (this.checkOnly) this.finish()
+          break
         case 'error':
           this.fail('I couldn’t answer that question. Let’s try again.')
           break

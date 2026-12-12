@@ -84,3 +84,17 @@ test('model availability errors alone trigger the configurable fallback',async()
     assert.equal(n,1)
   }
 })
+
+test('live setup errors convey a safe diagnostic without leaking server or API details',async()=>{
+  for (const [status,code,expected] of [
+    [401,'invalid_api_key','key'],[403,'permission_denied','access'],[429,'insufficient_quota','quota'],
+    [429,'rate_limit','busy'],[400,'model_not_found','model'],[500,'internal_error','upstream']
+  ]) {
+    const response=await send(gameServer(env,async()=>Response.json(
+      {error:{code,message:env.OPENAI_API_KEY}},{status})))
+    assert.equal(response.code,502)
+    assert.deepEqual(JSON.parse(response.body),{error:expected})
+  }
+  const failed=await send(gameServer(env,async()=>{throw Error('unreachable')}))
+  assert.deepEqual(JSON.parse(failed.body),{error:'network'})
+})

@@ -115,6 +115,8 @@ dialog p {font-size:15px;line-height:1.5;margin:8px 0 16px}
 #input {min-width:0;flex:1;height:46px}
 .suggestion {font-family:var(--face);font-size:17px;text-align:left;font-style:italic;border-radius:12px;background:#dac59442;color:#77441f;padding:10px 14px}
 #notice {margin-bottom:0}
+.voice-controls {display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:18px}
+.voice-controls button {font-size:14px}
 @media (hover:hover) {
   .glass:hover,.solid:hover {background-color:#387055}
   .row:hover,.close:hover,.suggestion:hover {background-color:#c5ac652b}

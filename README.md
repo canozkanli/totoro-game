@@ -23,19 +23,17 @@ The browser narrates with an installed English voice when available. Captions al
 
 ## Live voice with OpenAI Realtime
 
-Use Node.js 22.13 or newer. No npm dependencies are needed. From the project folder, create the local configuration once.
+1. On macOS, double-click **Start-Live-Voice.command** in the project folder. On other platforms, run `node live.mjs` from the project directory using Node.js 22.13 or newer. There are no dependencies to install.
+2. If prompted, enter your [OpenAI API key](https://platform.openai.com/api-keys) in Terminal and press Return. Input stays hidden. The launcher keeps this key in memory for this session only. OpenAI API usage may incur charges.
+3. Keep the terminal open. The Mac launcher opens the game in your browser. On other platforms, open the local address printed in the terminal. The game checks the Realtime connection without turning on the microphone or requesting a generated answer.
+4. Once **Connected** appears, choose **Speak** and allow microphone access. Wait for **I’m listening**, ask about the story, then pause briefly. You can also type or choose a sample question. Close the panel to start the story and press **Q** to interrupt it later.
+5. Press **Control-C** in the terminal to stop the server. Relaunch to enter a different key.
 
-```sh
-cp .env.example .env
-```
+If the voice check fails, the panel shows a short diagnostic and lets you retry or select built-in answers explicitly. When the default port is busy the launcher uses another local port. Open the address printed by that launcher. The separate standalone HTML file does not connect to the server.
 
-Set `OPENAI_API_KEY` in `.env` with your own API key. Keep that file private. Start the server from the same folder.
+### Optional persistent configuration
 
-```sh
-node server.mjs
-```
-
-Visit [http://127.0.0.1:4173](http://127.0.0.1:4173) and open **Ask Moss**. Check for the **Live answers** label. Select **Speak**, allow microphone access and wait for **I’m listening**. Ask a question and leave a short silence at the end. Typed questions work without microphone access. OpenAI API usage can incur charges.
+The launcher also reads `OPENAI_API_KEY` from the environment or a local `.env` file. To configure the project manually, copy `.env.example` to `.env` and enter the key there. Keep this plaintext file private. It is ignored by Git. Run `node server.mjs` and visit [http://127.0.0.1:4173](http://127.0.0.1:4173). Open **Ask Moss** and choose **Check connection** to test without speaking.
 
 The server first requests `gpt-4o-mini-realtime`. OpenAI [lists its retirement date](https://developers.openai.com/api/docs/deprecations) as January 20, 2027. If the API rejects the model as unavailable, the server tries `gpt-realtime-2.1-mini` once. Set `REALTIME_FALLBACK_MODEL=none` for strict selection, or change `REALTIME_MODEL`. The answer panel displays the model used. No API key goes into the client or the standalone export.
 

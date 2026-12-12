@@ -28,6 +28,11 @@
     fetch('/api/status').then(r=>r.json()).then(status=>{
       live=!!status.live
       if (panel.open && !$('questions').hidden && !question) prepareQuestion()
+      if (live && location.hash==='#voice' && !panel.open) {
+        history.replaceState(null,'',location.pathname)
+        show('questions')
+        ask('',true)
+      }
     }).catch(()=>{})
   }
   const save=()=>{
@@ -118,7 +123,7 @@
   }
   function show(name) {
     if (panel.open) return
-    woods.unlock()
+    if (window.navigator?.userActivation?.hasBeenActive!==false) woods.unlock()
     woods.update(true)
     clearMove()
     reader.hold('panel')
@@ -133,6 +138,9 @@
   function prepareQuestion(message) {
     const online=live&&!manual
     $('mode').textContent=online?'Live answers · OpenAI Realtime':'Built-in story answers'
+    $('voiceControls').hidden=!live
+    $('checkVoice').hidden=!online
+    $('changeMode').textContent=online?'Use built-in answers':'Use live answers'
     $('prompt').textContent=message || 'What would you like to know about the story?'
     controls.forEach(el=>el.hidden=false)
     $('speak').querySelector('span').textContent='Speak'
@@ -143,10 +151,11 @@
       'Questions go to OpenAI. The microphone turns off when you finish speaking. Answers use an AI voice.':
       'Try a question about a character or event in English. Voice input uses your browser’s speech recognition service. You can also type.'
   }
-  function ask(text='') {
+  function ask(text='',checkOnly=false) {
     if (question) return
-    woods.unlock()
+    if (!checkOnly) woods.unlock()
     const online=live&&!manual
+    $('voiceControls').hidden=true
     const task=new Question({
       settings,page:reader.index,
       update(stage,message) {
@@ -155,19 +164,27 @@
         $('speak').hidden=stage!=='listening'
         $('speak').classList.toggle('listening',stage==='listening')
         $('speak').querySelector('span').textContent='Cancel listening'
-        $('notice').textContent=stage==='answer' && reader.playing?'Your story will resume when the answer ends.':'Close to return to the story.'
+        $('notice').textContent=checkOnly?'This check keeps your microphone off.':
+          stage==='answer' && reader.playing?'Your story will resume when the answer ends.':'Close to return to the story.'
         if (task.model) $('mode').textContent='Live answers · '+task.model
       },
-      complete:dismiss,
+      complete() {
+        if (!checkOnly) return dismiss()
+        question=null
+        prepareQuestion('Connected. Select Speak to ask Moss a question, or close this window to start the story.')
+        $('mode').textContent='Connected · '+task.model
+      },
       failed(message) {
         question=null
-        if (online && !message.startsWith('Microphone')) manual=true
         prepareQuestion(message)
+        if (online) $('mode').textContent=checkOnly?'Voice check failed':'Live question interrupted'
       }
     })
     question=task
-    task.start(online,text)
+    task.start(online,text,checkOnly)
   }
+  $('checkVoice').onclick=()=>ask('',true)
+  $('changeMode').onclick=()=>{manual=!manual;prepareQuestion()}
   $('ask').onclick=()=>show('questions')
   $('speak').onclick=()=>{
     if (question) {question.close();question=null;prepareQuestion()}
