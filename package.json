@@ -1,0 +1,8 @@
+{
+  "name": "totoro-game",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A hand-painted forest walk with Nori, Moss and The Little Prince",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "start": "node server.mjs", "test": "node --test" }
+}

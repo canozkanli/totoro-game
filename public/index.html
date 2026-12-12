@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#123d36">
+  <title>The Little Prince · A walk with Moss</title>
+  <link rel="icon" href="art/leaf.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/web3.min.js"></script>
+  <script defer src="book.js"></script>
+  <script defer src="core.js"></script>
+  <script defer src="sound.js"></script>
+  <script defer src="voice.js"></script>
+  <script defer src="forest.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="book" viewBox="0 0 54 52">
+      <g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M27 44C21 39 14 36 6 37V12C14 11 22 14 27 19Q36 11 48 12V37C39 36 32 39 27 44ZM27 20V43"/>
+        <path d="M5 16 2 17V41Q14 40 24 45Q27 48 30 45Q40 40 52 41V17L49 16M11 18Q17 18 22 22M11 23Q17 23 22 27M11 28Q17 28 22 32M32 22Q37 18 43 18M32 27Q37 23 43 23M32 32Q37 28 43 28" stroke-width="1.3"/>
+      </g>
+      <path fill="currentColor" d="M27 0Q28 7 34 8Q28 9 27 15Q26 9 20 8Q26 7 27 0M15 3Q15 6 18 7Q15 7 15 10Q14 7 11 7Q14 6 15 3M40 1Q40 5 44 6Q40 6 40 10Q39 6 36 6Q39 5 40 1"/>
+    </symbol>
+    <symbol id="star" viewBox="0 0 26 26"><path d="M12 2Q13 0 14 2L17 8L24 9Q26 9.6 24.4 11.4L19.3 16.2L20.6 23Q21 25 19 24L13 20.7L7 24Q5 25 5.4 23L6.7 16.2L1.6 11.4Q0 9.6 2 9L9 8Z" fill="currentColor" stroke-width="1" stroke="#ffefaf"/><path d="M9.7 10.4L12.6 4 12 11 5 11.5Z" fill="#fff9d7" stroke="none"/></symbol>
+    <symbol id="volume" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3ZM16 8.5A5 5 0 0 1 16 15.5M19 5.5A9 9 0 0 1 19 18.5"/></symbol>
+    <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3ZM17 10L22 15M22 10L17 15"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V5Q4 4 5 4H10M14 4H19Q20 4 20 5V10M20 14V19Q20 20 19 20H14M10 20H5Q4 20 4 19V14"/></symbol>
+    <symbol id="collapse" viewBox="0 0 24 24"><path d="M9 4V9H4M15 4V9H20M4 15H9V20M20 15H15V20"/></symbol>
+    <symbol id="settings" viewBox="0 0 24 24"><path d="M19.2 14.9 21 17.1 18 20 15.9 18.5 14 19.3 13.6 22H10L9.6 19.3 7.7 18.5 5.5 20 2.8 17.1 4.4 14.9 3.6 13 1 12.6V9.5L3.6 9 4.4 7 3 5 5.6 2.5 7.8 4 9.6 3.2 10 1H13.6L14.1 3.2 16 4 18 2.5 20.8 5 19.2 7 20 9 22.5 9.5V12.6L20 13Z" transform="translate(1.4 1.7) scale(.9)"/><circle cx="12" cy="12" r="3.3"/></symbol>
+    <symbol id="mic" viewBox="0 0 24 24"><rect x="8.3" y="2" width="7.4" height="12.8" rx="3.7"/><path d="M5 11.3C5 21 19 21 19 11.3M12 18.5V22M9 22H15"/></symbol>
+    <symbol id="close-icon" viewBox="0 0 24 24"><path d="M6 6L18 18M18 6L6 18"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="M6 9L12 15L18 9"/></symbol>
+    <symbol id="forward" viewBox="0 0 24 24"><path d="M6 6L12 12L6 18M13 6L19 12L13 18"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7 4.7Q7 3 8.6 3.8L21 11.1Q22.2 12 21 12.9L8.6 20.2Q7 21 7 19.3Z"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><rect x="5.5" y="4" width="4.5" height="16" rx="1.3"/><rect x="14" y="4" width="4.5" height="16" rx="1.3"/></g></symbol>
+    <symbol id="replay" viewBox="0 0 24 24"><path d="M3 4V10H9M3 10A9 9 0 1 1 4 17"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="M5 11L12 4L19 11M12 5V20"/></symbol>
+    <symbol id="sprig" viewBox="0 0 80 82"><path d="M5 79Q43 57 58 9M20 68Q13 54 13 34M28 62Q47 55 64 54M39 48Q34 39 33 19M46 34Q55 31 67 25" fill="none" stroke="#6a7730" stroke-width="2"/>
+      <path fill="#76893f" d="M16 60Q1 48 10 29Q23 43 16 60M38 44Q22 28 32 12Q44 26 38 44M53 24Q52 8 66 2Q67 17 53 24"/>
+      <path fill="#a6ae55" d="M19 66Q-1 63 3 50Q14 54 19 66M27 61Q20 42 25 38Q35 46 27 61M31 61Q51 39 72 54Q49 67 31 61M48 34Q62 15 78 20Q67 36 48 34"/>
+      <path fill="#4d7043" d="M44 43Q44 19 49 13Q55 28 44 43M41 47Q53 36 63 38Q58 48 41 47M17 71Q40 58 54 70Q26 77 17 71"/></symbol>
+  </svg>
+
+  <main id="game" aria-label="A forest walk with Nori and Moss">
+    <canvas id="forest" aria-label="Nori and Moss on a forest trail. Walk with W A S D or touch the path."></canvas>
+    <div class="shade"></div>
+    <header>
+      <button id="chapters" title="Browse chapters (C)" aria-label="Browse chapters">
+        <svg class="book-icon"><use href="#book"/></svg>
+        <span class="heading">
+          <span class="book-title">The Little Prince</span>
+          <span class="chapter-line"><span id="chapter">Chapter 1</span><i></i><span id="chapterName">A Voice in the Sand</span><svg class="icon"><use href="#chevron"/></svg></span>
+          <span id="progress"></span>
+        </span>
+      </button>
+      <nav aria-label="Game controls">
+        <button id="score" class="glass" title="Stars found" aria-label="Show collected stars"><svg class="icon"><use href="#star"/></svg><span id="count">0</span><span class="total">/ 24</span></button>
+        <button class="glass circle" id="sound" title="Mute (M)" aria-label="Mute"><svg class="icon"><use href="#volume"/></svg></button>
+        <button class="glass circle" id="screen" title="Full screen (F)" aria-label="Full screen"><svg class="icon"><use href="#expand"/></svg></button>
+        <button class="glass circle" id="options" title="Settings and controls" aria-label="Settings and controls"><svg class="icon"><use href="#settings"/></svg></button>
+      </nav>
+    </header>
+    <div id="toast" role="status" hidden></div>
+
+    <section id="deck" aria-label="Story controls">
+      <div class="move">
+        <div class="keys" aria-label="Movement keys">
+          <button data-dir="w" aria-label="Walk up">W</button><button data-dir="a" aria-label="Walk left">A</button>
+          <button data-dir="s" aria-label="Walk down">S</button><button data-dir="d" aria-label="Walk right">D</button>
+        </div><span>Move</span>
+      </div>
+      <article class="paper" id="caption">
+        <div class="portrait" aria-hidden="true"><span></span><svg><use href="#sprig"/></svg></div>
+        <div class="words">
+          <div class="speaker"><b id="speaker">Moss</b><span class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
+          <p id="line" aria-live="polite"></p>
+        </div>
+        <div class="transport">
+          <button class="circle solid" id="toggle" title="Play story (Space)" aria-label="Play story"><svg class="icon"><use href="#play"/></svg></button>
+          <button id="next" title="Next passage (N)" aria-label="Next passage"><svg class="icon"><use href="#forward"/></svg></button>
+        </div>
+      </article>
+      <button id="ask" title="Ask Moss a question (Q)" aria-label="Ask Moss a question">
+        <span class="round-mic"><svg class="icon"><use href="#mic"/></svg></span>
+        <span>Ask Moss <kbd>Q</kbd></span>
+      </button>
+    </section>
+
+    <dialog id="panel" class="paper" aria-labelledby="panelTitle">
+      <button class="close circle" id="close" aria-label="Close"><svg class="icon"><use href="#close-icon"/></svg></button>
+      <h2 id="panelTitle"></h2>
+      <div id="contents" hidden>
+        <p>Choose a chapter. Walk over the three golden stars in each one to collect them.</p>
+        <div id="chapterList"></div>
+        <div class="byline">A retelling of Antoine de Saint-Exupéry’s story</div>
+      </div>
+      <div id="preferences" hidden>
+        <label class="setting">Narrator voice <input type="checkbox" id="spoken" checked></label>
+        <label class="setting">Forest sounds <input type="checkbox" id="ambience" checked></label>
+        <label class="setting">Walk automatically <input type="checkbox" id="auto"></label>
+        <label class="setting">Reading speed <select id="speed"><option value="0.8">Slower</option><option value="1" selected>Normal</option><option value="1.25">Faster</option></select></label>
+        <h3>Playing together</h3>
+        <p>You’re Nori. Walk with <strong>W A S D</strong>, arrow keys or a touch on the trail. Moss follows. When he falls behind, slow down to let him catch up.</p>
+        <p><strong>Space</strong> plays or pauses. <strong>N</strong> skips ahead. <strong>C</strong> opens chapters. <strong>Q</strong> asks Moss a question. <strong>Esc</strong> closes a panel.</p>
+        <button class="textbutton" id="restart">Read from the beginning</button>
+      </div>
+      <div id="questions" hidden>
+        <div id="mode"></div>
+        <p id="prompt" role="status"></p>
+        <button id="speak" class="solid"><svg class="icon"><use href="#mic"/></svg><span>Speak</span></button>
+        <form id="inquiry">
+          <input id="input" type="text" autocomplete="off" maxlength="260" aria-label="Your question" placeholder="Type a question…" required>
+          <button type="submit" class="circle solid" aria-label="Send question"><svg class="icon"><use href="#send"/></svg></button>
+        </form>
+        <button class="suggestion" id="suggest"></button>
+        <p id="notice" class="byline"></p>
+      </div>
+    </dialog>
+    <noscript>Please enable JavaScript to walk with Moss.</noscript>
+  </main>
+</body>
+</html>

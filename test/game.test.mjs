@@ -1,0 +1,178 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
+import {createRequire} from 'node:module'
+import core from '../public/core.js'
+import book from '../public/book.js'
+const {Reader,Trail,cap,distance,answer}=core
+const {chapters,pages}=book
+globalThis.self=globalThis
+const Web3=createRequire(import.meta.url)('../public/vendor/web3.min.js')
+
+class Narrator {
+  reads=[]
+  read(text,word,done) { this.reads.push({text,word,done}) }
+  stop() { this.stops=(this.stops || 0)+1 }
+}
+
+test('WASD movement stays on the trail and the companion radius holds at variable frame rates',()=>{
+  const t=new Trail()
+  let reached=false
+  for (let frame=0;frame<8000;frame++) {
+    const dx=Math.floor(frame/1350)%2 ? 1 : -1
+    t.step([.033,.01,1/60,.09][frame%4],dx,Math.round(Math.sin(frame/330)))
+    assert.ok(distance(t.child,t.moss)<=cap+1e-10)
+    assert.ok(Math.abs(t.child.y)<=.235 && Math.abs(t.moss.y)<=.235)
+    if (t.limit) reached=true
+  }
+  assert.ok(reached)
+  const x=t.child.x
+  for (let i=0;i<350;i++) t.step(.016,0,0)
+  assert.equal(t.child.x,x)
+  assert.ok(distance(t.child,t.moss)<1.1)
+})
+
+test('all 24 Web3 stars are distinct, deterministic, reachable and collectible only once',()=>{
+  const found=new Set()
+  assert.equal(Web3.version,'1.10.4')
+  for (const [i,chapter] of chapters.entries()) {
+    const trail=new Trail()
+    trail.load(i,chapter.title,Web3.utils)
+    const all=trail.stars
+    trail.load(i,chapter.title,Web3.utils)
+    assert.deepEqual(trail.stars,all)
+    for (const star of all) {
+      assert.match(star.id,/^0x[0-9a-f]{64}$/)
+      for (let tick=0;tick<500 && distance(trail.child,star)>.15;tick++) {
+        trail.step(1/60,Math.sign(star.x-trail.child.x),Math.sign(star.y-trail.child.y))
+      }
+      assert.equal(trail.collect(found).id,star.id)
+      assert.equal(trail.collect(found),undefined)
+    }
+  }
+  assert.equal(found.size,24)
+})
+
+test('question suspends playback, holds across tab changes, and resumes at the interrupted word',()=>{
+  const speech=new Narrator()
+  const r=new Reader(pages,speech,()=>{})
+  r.play()
+  const first=speech.reads[0]
+  const start=first.text.indexOf('Sahara')
+  first.word(start)
+  r.hold('question')
+  r.hold('hidden')
+  first.done()
+  r.release('question')
+  assert.equal(r.active,false)
+  assert.equal(r.index,0)
+  r.release('hidden')
+  assert.equal(speech.reads.at(-1).text,first.text.slice(start))
+  first.done()
+  assert.equal(r.index,0)
+  speech.reads.at(-1).done()
+  assert.equal(r.index,1)
+  r.pause()
+  r.hold('question')
+  r.release('question')
+  assert.equal(r.playing,false)
+})
+
+test('all passages play exactly once, the last one ends cleanly, and replay resets',()=>{
+  const speech=new Narrator()
+  const r=new Reader(pages,speech,()=>{})
+  r.play()
+  for (const page of pages) {
+    const latest=speech.reads.at(-1)
+    assert.equal(latest.text,page.text)
+    latest.done()
+  }
+  assert.equal(speech.reads.length,pages.length)
+  assert.equal(r.finished,true)
+  assert.equal(r.active,false)
+  r.play()
+  assert.equal(r.index,0)
+  assert.equal(r.active,true)
+})
+
+test('jumping mid-question cannot let an old callback skip the next chapter',()=>{
+  const speech=new Narrator()
+  const r=new Reader(pages,speech,()=>{})
+  r.play()
+  r.hold('panel')
+  r.jump(22)
+  speech.reads[0].done()
+  r.release('panel')
+  assert.equal(r.index,22)
+  assert.equal(speech.reads[1].text,pages[22].text)
+})
+
+test('each built-in question gets its own relevant answer',()=>{
+  const words=['engine','baobabs','proud','lamplighter','garden','fox','well','hopes']
+  chapters.forEach((c,i)=>assert.match(answer(c.question),new RegExp(words[i],'i')))
+  assert.match(answer('What else can I ask?'),/only know/)
+})
+
+function voiceHarness() {
+  const events=[]
+  const issued=[]
+  const window={}
+  const context={
+    window, AbortController, Grove:core,
+    AudioGarden:{Speaker:Narrator},
+    setTimeout:(fn,ms)=>{const timer={fn,ms};issued.push(timer);return timer},
+    clearTimeout:t=>{if(t)t.cleared=true}
+  }
+  runInNewContext(readFileSync(new URL('../public/voice.js',import.meta.url),'utf8'),context)
+  const q=new window.Question({settings:{},page:0,
+    update:(stage,text)=>events.push([stage,text]),
+    complete:()=>events.push('completed'), failed:msg=>events.push(['failed',msg])})
+  return {q,events,issued,context}
+}
+
+test('Realtime turns off the microphone and waits for actual audio playback, not response.done',()=>{
+  const {q,events,issued}=voiceHarness()
+  let stopped=false
+  q.stream={getTracks:()=>[{stop:()=>{stopped=true}}]}
+  q.event({type:'input_audio_buffer.speech_stopped'})
+  assert.ok(stopped)
+  q.event({type:'response.output_audio_transcript.delta',delta:'A tiny '})
+  q.event({type:'response.output_audio_transcript.delta',delta:'planet.'})
+  assert.deepEqual(events.at(-1),['answer','A tiny planet.'])
+  q.event({type:'response.done',response:{status:'completed'}})
+  assert.equal(q.closed,false)
+  assert.equal(events.includes('completed'),false)
+  q.event({type:'output_audio_buffer.stopped'})
+  assert.equal(issued.at(-1).ms,700)
+  issued.at(-1).fn()
+  assert.equal(q.closed,true)
+  assert.equal(events.at(-1),'completed')
+  q.event({type:'error'})
+  assert.equal(events.at(-1),'completed')
+})
+
+test('cancelled speech and microphone prompts cannot restart or leak into a new turn',async()=>{
+  const {q,events,context}=voiceHarness()
+  let resolveMic,stopped=false
+  context.RTCPeerConnection=class {close(){}}
+  context.document={body:{append(){}},createElement:()=>({pause(){},remove(){}})}
+  context.navigator={mediaDevices:{getUserMedia:()=>new Promise(r=>{resolveMic=r})}}
+  const pending=q.start(true)
+  q.close()
+  resolveMic({getTracks:()=>[{stop:()=>{stopped=true}}]})
+  await pending
+  assert.ok(stopped)
+  assert.equal(events.length,1)
+  assert.equal(events[0][0],'connecting')
+})
+
+test('built-in Q&A finishes only when the spoken answer ends',async()=>{
+  const {q,events}=voiceHarness()
+  await q.start(false,'What did the fox teach him?')
+  assert.equal(q.speaker.reads.length,1)
+  assert.match(q.speaker.reads[0].text,/fox/)
+  assert.equal(q.closed,false)
+  q.speaker.reads[0].done()
+  assert.equal(events.at(-1),'completed')
+})
