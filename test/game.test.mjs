@@ -137,7 +137,7 @@ function voiceHarness() {
   }
   runInNewContext(readFileSync(new URL('../public/voice.js',import.meta.url),'utf8'),context)
   const q=new window.Question({settings:{},page:0,
-    update:(stage,text)=>events.push([stage,text]),
+    update:(stage,text,speaker)=>events.push(speaker==='Mei'?[stage,text,speaker]:[stage,text]),
     complete:()=>events.push('completed'), failed:msg=>events.push(['failed',msg])})
   return {q,events,issued,context}
 }
@@ -179,8 +179,11 @@ test('cancelled speech and microphone prompts cannot restart or leak into a new 
 })
 
 test('built-in Q&A finishes only when the spoken answer ends',async()=>{
-  const {q,events}=voiceHarness()
+  const {q,events,issued}=voiceHarness()
   await q.start(false,'Tilki ona ne öğretti?')
+  assert.deepEqual(events.at(-1),['thinking','Tilki ona ne öğretti?','Mei'])
+  assert.equal(q.speaker.reads.length,0)
+  issued.at(-1).fn()
   assert.equal(q.speaker.reads.length,1)
   assert.match(q.speaker.reads[0].text,/Tilki/)
   assert.equal(q.closed,false)
@@ -319,7 +322,13 @@ test('live narration reuses a receive-only session, freezes for a question and d
   h.issued.at(-1).fn()
   assert.equal(calls.at(-1),'end')
   assert.equal(reader.index,0)
-  reader.release('question')
+  reader.endQuestion(true)
+  assert.equal(reader.waitingForStep,true)
+  assert.ok(!calls.includes('resume'))
+  reader.hold('panel')
+  reader.release('panel')
+  assert.ok(!calls.includes('resume'))
+  reader.release('step')
   assert.equal(calls.at(-1),'resume')
   assert.equal(sent.length,1)
   session.player.port.onmessage({data:'played'})
@@ -366,4 +375,136 @@ test('the audio worklet silences during Q and replays each remaining sample exac
   assert.deepEqual(signals,['played'])
   assert.equal(p.buffer,null)
   assert.deepEqual(render([1,1,1,1]),[1,1,1,1])
+})
+
+test('answer completion exchanges holds without speaking and preserves the word across another question',()=>{
+  const speech=new Narrator(),r=new Reader(pages,speech,()=>{})
+  r.play()
+  const word=pages[0].text.indexOf('incecik')
+  speech.reads[0].word(word)
+  r.hold('question')
+  r.endQuestion(true)
+  assert.equal(r.active,false)
+  assert.equal(r.waitingForStep,true)
+  assert.equal(speech.reads.length,1)
+  r.hold('question')
+  r.endQuestion(false)
+  r.hold('hidden')
+  r.release('hidden')
+  assert.equal(speech.reads.length,1)
+  r.release('step')
+  assert.equal(speech.reads.length,2)
+  assert.equal(speech.reads.at(-1).text,pages[0].text.slice(word))
+  r.hold('question')
+  r.endQuestion(true)
+  r.jump(13)
+  assert.ok(r.active && !r.waitingForStep)
+  r.pause()
+  r.hold('question')
+  r.endQuestion(true)
+  r.release('step')
+  assert.ok(!r.playing && !r.waitingForStep)
+})
+
+test('spoken turns show Mei before one reply, even when transcription and commit arrive out of order',async()=>{
+  for (const commitFirst of [true,false]) {
+    const h=voiceHarness(),state=fakeRealtime(h)
+    await h.q.start(true)
+    state.channel.onopen()
+    assert.equal(state.body.microphone,true)
+    h.q.event({type:'input_audio_buffer.speech_started'})
+    assert.deepEqual(h.events.at(-1),['listening','…','Mei'])
+    const input=(suffix,props={})=>h.q.event({type:'conversation.item.input_audio_transcription.'+suffix,item_id:'m1',...props})
+    const commit=()=>h.q.event({type:'input_audio_buffer.committed',item_id:'m1'})
+    input('delta',{delta:'Gül'})
+    assert.deepEqual(h.events.at(-1),['listening','Gül','Mei'])
+    input('delta',{delta:' neden'})
+    h.q.event({type:'input_audio_buffer.speech_stopped'})
+    assert.ok(state.track.stopped)
+    assert.deepEqual(h.events.at(-1),['thinking','Gül neden','Mei'])
+    if (commitFirst) commit()
+    input('completed',{transcript:'Gülü neden özlüyor?'})
+    assert.deepEqual(h.events.at(-1),['thinking','Gülü neden özlüyor?','Mei'])
+    assert.equal(state.channel.sent.length,0)
+    if (!commitFirst) commit()
+    const waiting=h.issued.at(-1)
+    assert.ok(waiting.ms>0 && waiting.ms<=1000)
+    waiting.fn()
+    assert.deepEqual(state.channel.sent,[{type:'response.create'}])
+    h.q.event({type:'response.created'})
+    h.q.event({type:'response.output_audio_transcript.delta',delta:'Onu çok seviyor.'})
+    input('completed',{transcript:'Geç gelen kayıt'})
+    commit()
+    assert.deepEqual(h.events.at(-1),['answer','Onu çok seviyor.'])
+    assert.equal(state.channel.sent.length,1)
+    h.q.close()
+  }
+})
+
+test('a failed, missing or cancelled transcription never duplicates a question or hangs the microphone',async()=>{
+  for (const outcome of ['failed','missing','cancel']) {
+    const h=voiceHarness(),state=fakeRealtime(h)
+    await h.q.start(true)
+    state.channel.onopen()
+    h.q.event({type:'input_audio_buffer.committed',item_id:'turn'})
+    assert.ok(state.track.stopped)
+    const timeout=h.issued.at(-1)
+    if (outcome==='failed') h.q.event({type:'conversation.item.input_audio_transcription.failed',item_id:'turn'})
+    if (outcome==='cancel') h.q.close()
+    timeout.fn()
+    assert.equal(state.channel.sent.length,outcome==='cancel'?0:1)
+    h.q.close()
+  }
+})
+
+test('typed live questions have one text item and bypass the microphone and audio transcription',async()=>{
+  const h=voiceHarness(),state=fakeRealtime(h)
+  await h.q.start(true,'Koyun nerede?')
+  assert.equal(state.micRequests,0)
+  assert.equal(state.body.microphone,undefined)
+  state.channel.onopen()
+  assert.deepEqual(h.events.at(-1),['thinking','Koyun nerede?','Mei'])
+  assert.deepEqual(state.channel.sent.map(e=>e.type),['conversation.item.create','response.create'])
+  h.q.close()
+})
+
+test('device replies use at most two short sentences in either language',()=>{
+  assert.match(answer('Bahçede kaç gül vardı?'),/beş bin/)
+  assert.match(answer('Koyuna neden ağızlık takmak istiyor?'),/gülünü yemesin/)
+  for (const english of [false,true]) for (const q of chapters.map(c=>c.question).concat(
+    ['Gül niye özel?','Bahçede kaç gül vardı?','Ağızlık ne işe yarar?','Küçük Prens kim?','?'])) {
+    const reply=answer(q,english)
+    assert.ok(reply.trim().split(/\s+/).length<=16,reply)
+    assert.ok((reply.match(/[.!?]/g)||[]).length<=2,reply)
+  }
+})
+
+test('a long wait for Mei releases the network but retains the buffered story',async()=>{
+  const h=voiceHarness(),state=fakeRealtime(h),messages=[]
+  const woods={context:{createMediaStreamSource(){},audioWorklet:{async addModule(){}}}}
+  h.context.window.AudioWorkletNode=class {
+    port={postMessage:x=>messages.push(x)}
+    disconnect(){}
+  }
+  const voice=new h.context.window.Narrator({spoken:true,speed:1},woods,()=>true,assert.fail)
+  const reader=new Reader(pages,voice,()=>{})
+  reader.play()
+  await new Promise(resolve=>setImmediate(resolve))
+  state.channel.onopen()
+  const session=voice.session
+  reader.hold('question')
+  const idle=voice.idle
+  reader.endQuestion(true)
+  session.event({type:'response.done',response:{status:'completed'}})
+  session.event({type:'output_audio_buffer.stopped'})
+  h.issued.at(-1).fn()
+  idle.fn()
+  assert.ok(state.closed)
+  assert.deepEqual(messages,['pause','end'])
+  assert.equal(reader.active,false)
+  reader.release('step')
+  assert.equal(messages.at(-1),'resume')
+  assert.equal(reader.index,0)
+  assert.equal(state.channel.sent.length,1)
+  reader.interrupt()
 })

@@ -80,12 +80,23 @@
       this.recognition?.abort()
       this.speaker.stop()
       stopMic(this.stream)
-      this.channel?.close()
-      this.connection?.close()
+      this.releaseConnection()
       this.player?.port.postMessage('close')
       this.player?.disconnect()
-      this.source?.disconnect()
       this.analyser?.disconnect()
+    }
+    releaseConnection() {
+      if (this.detached) return
+      this.detached=true
+      if (this.channel) {
+        this.channel.onmessage=this.channel.onclose=this.channel.onerror=this.channel.onopen=null
+        this.channel.close()
+      }
+      if (this.connection) {
+        this.connection.onconnectionstatechange=this.connection.ontrack=null
+        this.connection.close()
+      }
+      this.source?.disconnect()
       if (this.remote) {
         this.remote.pause()
         this.remote.srcObject=null
@@ -103,36 +114,104 @@
       if (!this.story) this.close()
       this.complete()
     }
+    showInput(phase,placeholder) {
+      const text=this.inputText?.trim()
+      const mei=!!text || this.speakingInput
+      this.update(phase,text || (mei?'…':placeholder),mei?'Mei':'Totoro')
+    }
+    speechStarted() {
+      this.speakingInput=true
+      this.showInput('listening')
+    }
     local(text) {
       if (this.closed) return
-      clearTimeout(this.timeout)
-      const reply=Grove.answer(text)
-      this.update('answer',reply)
-      this.speaker.read(reply,()=>{},()=>this.finish(),{text:reply,english:Grove.answer(text,true)})
+      this.inputText=text.trim()
+      if (!this.inputText) return this.fail('Seni duyamadım. Tekrar deneyelim.')
+      this.showInput('thinking')
+      // Give a final-only recognizer a full frame and some reading time too.
+      this.watch(Math.min(1750,Math.max(900,text.length*28)),()=>{
+        const reply=Grove.answer(text)
+        this.update('answer',reply)
+        this.speaker.read(reply,()=>{},()=>this.finish(),{text:reply,english:Grove.answer(text,true)})
+      })
     }
     recognize() {
       if (!Recognition) return this.fail('Sesli giriş kullanılamıyor. Sorunu T ile yazabilirsin.')
       this.update('connecting','Totoro hazırlanıyor…')
-      let heard=false
+      let heard=false,ended=false
       const rec=this.recognition=new Recognition()
       rec.lang=this.settings.english?'en-US':AudioGarden.locale
-      rec.onstart=()=>{
-        if (!this.closed && !heard) this.update('listening','Seni dinliyorum…')
+      rec.onspeechstart=()=>{
+        if (!this.closed && !heard && !ended) this.speechStarted()
       }
       rec.continuous=false
+      rec.interimResults=true
+      rec.onstart=()=>{
+        if (!this.closed && !heard && !ended) this.showInput('listening','Seni dinliyorum…')
+      }
       rec.onresult=e=>{
         if (this.closed || heard) return
+        const results=Array.from(e.results)
+        this.inputText=results.map(result=>result[0].transcript.trim()).join(' ').trim()
+        if (!results.length || results.some(result=>result.isFinal===false)) {
+          return this.showInput(ended?'thinking':'listening',ended?'Bir düşüneyim…':'Seni dinliyorum…')
+        }
         heard=true
         rec.stop?.()
-        this.local(e.results[0][0].transcript)
+        this.local(this.inputText)
       }
       rec.onspeechend=()=>{
-        if (!this.closed && !heard) this.update('thinking','Bir düşüneyim…')
+        ended=true
+        if (!this.closed && !heard) this.showInput('thinking','Bir düşüneyim…')
       }
       rec.onerror=()=>{ if (!heard) this.fail('Seni duyamadım. Mikrofon iznini kontrol edebilir veya sorunu yazabilirsin.') }
       rec.onend=()=>{ if (!heard) this.fail('Anlayamadım. Tekrar sorabilir veya sorunu yazabilirsin.') }
       this.watch(22000,()=>this.fail('Dinleme süresi doldu. Tekrar konuşmayı dene.'))
       try {rec.start()} catch {this.fail('Konuşma tanıma kullanılamıyor. Sorunu yazabilirsin.')}
+    }
+    // The audio is already in the conversation. Transcription is only a
+    // caption, never a second user message. Commit and final can race.
+    requestReply() {
+      if (this.closed || this.replySent || !this.committed) return
+      this.replySent=true
+      this.watch(30000,()=>this.fail('Yanıt gecikti. Tekrar dene.'))
+      try {this.channel.send(JSON.stringify({type:'response.create'}))}
+      catch {this.fail('Ses bağlantısı koptu. Tekrar dene.')}
+    }
+    inputEvent(e) {
+      if (!this.microphone || this.transcript || this.playing) return
+      if (this.inputId && e.item_id && this.inputId!==e.item_id) return
+      if (this.replySent) {
+        // A slow transcript may still arrive between the timeout and audio.
+        if (!this.inputFinal && e.type==='conversation.item.input_audio_transcription.completed' && e.transcript?.trim()) {
+          this.inputFinal=true
+          this.inputText=e.transcript.trim()
+          this.showInput('thinking')
+        }
+        return
+      }
+      this.inputId ||= e.item_id
+      if (e.type==='input_audio_buffer.committed') {
+        if (this.committed) return
+        this.committed=true
+        this.thinking()
+        // Speech-to-speech can still answer if transcription is unavailable.
+        if (!this.inputFinal) return this.watch(2500,()=>this.requestReply())
+      } else {
+        if (this.inputFinal) return
+        if (e.type==='conversation.item.input_audio_transcription.delta') {
+          this.inputText=(this.inputText || '')+(e.delta || '')
+          if (this.inputText.trim()) this.showInput(this.thought?'thinking':'listening')
+          return
+        }
+        this.inputFinal=true
+        this.inputText=e.transcript?.trim() || this.inputText?.trim() || ''
+        this.thinking()
+        if (this.inputText) this.showInput('thinking')
+      }
+      if (!this.committed) return
+      if (!this.inputText) return this.requestReply()
+      this.watch(Math.min(1000,Math.max(650,this.inputText.length*17)),()=>this.requestReply())
     }
     narrate(text) {
       if (this.closed) return
@@ -156,10 +235,12 @@
         catch {return this.fail('Cihazın sesli girişi kullanılamıyor. T ile yazabilirsin.')}
       }
       this.checkOnly=checkOnly
+      this.microphone=!text && !checkOnly && !this.story
+      if (text && !this.story) this.inputText=text
       this.delivery=this.settings.english?
         'Speak gently and slowly in a warm male voice for young children.':
         'Küçük bir çocuğa masal anlatıyorsun. Sevimli, tok ve yumuşak bir erkek sesiyle konuş. Doğal İstanbul Türkçesi kullan. ı, i, ö, ü, ç, ş ve ğ seslerini özenle söyle. Mei adını Mey diye oku. Cümleler arasında nefes al.'
-      this.update('connecting',checkOnly?'OpenAI ses bağlantısı denetleniyor…':'Totoro hazırlanıyor…')
+      this.showInput('connecting',checkOnly?'OpenAI ses bağlantısı denetleniyor…':'Totoro hazırlanıyor…')
       this.watch(30000,()=>this.fail('Bağlantı süresi doldu. Tekrar deneyebilir veya hazır yanıtları kullanabilirsin.'))
       try {
         if (this.story && this.context?.audioWorklet) await this.preparePlayer()
@@ -184,7 +265,7 @@
         pc.onconnectionstatechange=()=>{
           if (pc.connectionState==='failed') this.fail('Ses bağlantısı koptu. Tekrar dene.')
         }
-        if (text || checkOnly) pc.addTransceiver('audio',{direction:'recvonly'})
+        if (!this.microphone) pc.addTransceiver('audio',{direction:'recvonly'})
         else {
           const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false})
           if (this.closed) return stopMic(stream)
@@ -227,7 +308,8 @@
         if (this.closed) return
         const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},
           signal:this.abort.signal,body:JSON.stringify({sdp:pc.localDescription?.sdp || offer.sdp,page:this.page,
-            story:this.story || undefined,english:this.settings.english || undefined,speed:this.settings.speed})})
+            story:this.story || undefined,microphone:this.microphone || undefined,
+            english:this.settings.english || undefined,speed:this.settings.speed})})
         if (!r.ok) {
           const data=await r.json().catch(()=>({}))
           return this.fail(errors.get(data.error) || 'Canlı yanıtlar kullanılamıyor. Tekrar deneyebilir veya hazır yanıtları kullanabilirsin.')
@@ -246,7 +328,7 @@
       if (this.thought || this.story) return
       this.thought=true
       stopMic(this.stream)
-      this.update('thinking','Bir düşüneyim…')
+      this.showInput('thinking','Bir düşüneyim…')
       this.watch(30000,()=>this.fail('Yanıt gecikti. Tekrar dene.'))
     }
     event(e) {
@@ -258,8 +340,20 @@
         case 'error':
           this.fail('Bu soruyu yanıtlayamadım. Tekrar deneyelim.')
           break
+        case 'input_audio_buffer.speech_started':
+          if (this.microphone && !this.thought) this.speechStarted()
+          break
+        case 'input_audio_buffer.committed':
+        case 'conversation.item.input_audio_transcription.delta':
+        case 'conversation.item.input_audio_transcription.completed':
+        case 'conversation.item.input_audio_transcription.failed':
+          this.inputEvent(e)
+          break
         case 'input_audio_buffer.speech_stopped':
+          this.thinking()
+          break
         case 'response.created':
+          this.replySent=true
           this.thinking()
           break
         case 'output_audio_buffer.started':
@@ -319,13 +413,19 @@
         this.held=true
         this.session.player.port.postMessage('pause')
         clearTimeout(this.idle)
-        this.idle=setTimeout(()=>this.disconnect(),120000)
+        this.idle=setTimeout(()=>{
+          // Once the remaining audio is buffered, a long wait for the next
+          // step can release the peer and keep the exact playback position.
+          if (this.session?.generated && this.session.drained) this.session.releaseConnection()
+          else this.disconnect()
+        },120000)
       } else this.disconnect()
     }
     advance() {
       const {done}=this.pending
       this.pending=null
-      this.idle=setTimeout(()=>this.disconnect(),15000)
+      if (this.session?.detached) this.disconnect()
+      else this.idle=setTimeout(()=>this.disconnect(),15000)
       done()
     }
     read(text,word,done,page,index,offset) {

@@ -97,11 +97,13 @@ test('unknown or female-only voices leave captions active',()=>{
 })
 
 test('built-in voice questions request Turkish recognition and speak Turkish answers',async()=>{
-  const {settings,env,calls}=harness([turkish])
+  const {settings,env,calls,tick}=harness([turkish])
   const q=new env.Question({settings,page:0,update(){},complete(){},failed:assert.fail})
   await q.start(false)
   assert.equal(q.recognition.lang,'tr-TR')
   q.recognition.onresult({results:[[{transcript:'Küçük Prens neden bir koyun istedi?'}]]})
+  assert.equal(calls.length,0)
+  tick()
   assert.equal(calls[0].lang,'tr-TR')
   assert.match(calls[0].text,/baobab/)
   q.close()
@@ -124,6 +126,7 @@ test('English fallback uses all 73 matched passages and the same slow male voice
   assert.ok(reader.finished)
   const q=new env.Question({settings,speaker,page:0,update(){},complete(){},failed:assert.fail})
   await q.start(false,'Tilki ne söyledi?')
+  tick()
   assert.match(calls.at(-1).text,/fox taught/)
   assert.equal(calls.at(-1).voice,daniel)
   for (const c of book.chapters) assert.doesNotMatch(core.answer(c.question,true),/not quite sure/)
@@ -141,4 +144,23 @@ test('system speech drives the jaw only while playing and does not resume on a l
   speaker.stop()
   calls[0].onstart()
   assert.equal(speaker.level(),0)
+})
+
+test('the question is visible as Mei and can be cancelled before an offline answer starts',async()=>{
+  const {settings,env,calls,timers}=harness([turkish])
+  const captions=[]
+  const q=new env.Question({settings,page:0,update:(...args)=>captions.push(args),complete:assert.fail,failed:assert.fail})
+  await q.start(false)
+  q.recognition.onstart()
+  q.recognition.onspeechstart()
+  assert.deepEqual(captions.at(-1),['listening','…','Mei'])
+  q.recognition.onspeechend()
+  assert.deepEqual(captions.at(-1),['thinking','…','Mei'])
+  q.recognition.onresult({results:[[{transcript:'Küçük Prens kim?'}]]})
+  assert.deepEqual(captions.at(-1),['thinking','Küçük Prens kim?','Mei'])
+  const [pending]=timers
+  q.close()
+  assert.equal(timers.size,0)
+  pending()
+  assert.equal(calls.length,0)
 })

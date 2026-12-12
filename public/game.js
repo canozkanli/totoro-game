@@ -21,6 +21,7 @@
   const panel=$('panel')
   let grab=null,lastTap=null,pointer=null,current=-1,question=null,stage='',toastTimer
   let lastWarning=-10,live=false,offline=false,hasStarted=false
+  let lastAnswer=''
   const online=()=>live && settings.online && !offline
   function fallback(message,disconnected=false) {
     if (disconnected) {
@@ -60,7 +61,13 @@
       trail.load(chapter,chapters[chapter].seed,Web3.utils)
       forest.switchTo(chapters[chapter].scene)
     }
-    if (!stage) $('line').textContent=r.finished?'Masalımız burada bitti. Yıldızların altında bir kez daha yürüyelim mi, Mei?':text
+    if (!r.waitingForStep) lastAnswer=''
+    if (!stage) {
+      $('line').textContent=r.finished?'Masalımız burada bitti. Yıldızların altında bir kez daha yürüyelim mi, Mei?':lastAnswer || text
+      $('line').scrollTop=0
+    }
+    $('walkHint').hidden=!!stage || !r.waitingForStep
+    $('caption').classList.toggle('waiting',r.waitingForStep)
     icon('toggle',r.finished?'replay':r.playing?'pause':'play',
       (r.finished?'Masalı baştan dinle':r.playing?'Masalı duraklat':'Masalı başlat')+' (Boşluk)')
     $('next').disabled=!!stage || r.finished
@@ -80,7 +87,8 @@
   function togglePlay() {
     woods.unlock()
     if (stage) return finishQuestion()
-    if (reader.playing) reader.pause()
+    if (reader.waitingForStep) return toast('Masala devam etmek için yürü.')
+    if (reader.playing) {hasStarted=true;reader.pause()}
     else reader.play()
   }
   function changeSound() {
@@ -96,9 +104,9 @@
     $('language').value=settings.english?'en':'tr'
     $('liveOption').hidden=!live
     $('online').checked=online()
-    $('ai').hidden=!online()
+    $('ai').hidden=!online() || $('speaker').textContent==='Mei'
     $('notice').textContent=online()?
-      'Ses yapay zekâyla üretilir. Masal ve sorular OpenAI’a iletilir. API kullanımı ücretlidir. Mikrofon yalnızca Q ile açılır ve sorun bitince kapanır. Kişisel bilgi paylaşma.':
+      'Ses yapay zekâyla üretilir. Masal ve sorular OpenAI’a iletilir. Söylediklerin yazıya çevrilir. API kullanımı ücretlidir. Mikrofonu Q ile açarsın. Konuşman bitince kapanır. Kişisel bilgi paylaşma.':
       'Mikrofonu Q ile açabilirsin. Tarayıcının konuşma tanıma hizmeti sesi işleyebilir. İstersen sorunu T ile yazabilirsin.'
     woods.update(panel.open || document.hidden || !!stage)
     icon('sound',settings.muted?'mute':'volume',settings.muted?'Sesi aç (M)':'Sesi kapat (M)')
@@ -140,16 +148,24 @@
   }
   // The same caption holds the story, microphone status and reply.
   // No dialog takes focus, and the trail keeps moving under the player's control.
-  function display(next,message) {
+  function display(next,message,speaker='Totoro') {
     stage=next
     const writing=next==='writing', listening=next==='listening'
+    const mei=writing || speaker==='Mei'
+    $('speaker').textContent=mei?'Mei':'Totoro'
+    $('caption').classList.toggle('mei',mei)
+    $('ai').hidden=mei || !online()
+    $('walkHint').hidden=true
     $('caption').classList.toggle('engaged',!!next)
     $('caption').classList.toggle('writing',writing)
     $('toggle').disabled=!!next
     $('next').disabled=!!next || reader.finished
     $('writing').hidden=!writing
     $('line').hidden=writing
-    if (message) $('line').textContent=message
+    if (message) {
+      $('line').textContent=message
+      $('line').scrollTop=mei?$('line').scrollHeight:0
+    }
     $('ask').classList.toggle('listening',listening)
     $('ask').setAttribute('aria-pressed',String(!!next))
     $('askLabel').textContent=next?'İptal et':'Totoro’ya sor'
@@ -159,17 +175,28 @@
       $('suggest').textContent=chapters[current].question
       $('input').value=''
       $('input').focus?.()
-    } else $('input').blur?.()
+    } else {
+      $('input').value=''
+      $('input').blur?.()
+    }
   }
-  function finishQuestion(message) {
+  function finishQuestion(message,answered=false) {
     if (!stage) return
     const task=question
     question=null
     task?.close()
+    // A question before the first step can also start the walk. Keep an
+    // explicit pause or a finished book intact.
+    if (answered && !hasStarted && !reader.finished && !reader.playing) reader.play()
+    if (answered && reader.playing) {
+      // A held key or an old path target is not a new step after the reply.
+      clearMove()
+      lastAnswer=stage==='answer' && $('line').textContent!=='…'?$('line').textContent:''
+    }
     display('')
     woods.update(panel.open || document.hidden)
     if (message) toast(message,5000)
-    reader.release('question')
+    reader.endQuestion(answered)
   }
   function beginQuestion(writing=false,text='') {
     woods.unlock()
@@ -179,10 +206,10 @@
     display('connecting','Totoro hazırlanıyor…')
     const task=question=new Question({
       settings,page:reader.index,context:woods.context,speaker:voice.local,
-      update(next,message) {
-        if (task===question) display(next,message)
+      update(next,message,speaker) {
+        if (task===question) display(next,message,speaker)
       },
-      complete() {if (task===question) finishQuestion()},
+      complete() {if (task===question) finishQuestion('',true)},
       failed(message) {if (task===question) finishQuestion(message)}
     })
     task.start(online(),text)
@@ -366,6 +393,7 @@
         dz=1
       }
       trail.step(dt,dx,dz,jog)
+      if (reader.waitingForStep && !stage && (dx || dz) && trail.child.moving) reader.release('step')
       const star=trail.collect(found)
       if (star) {
         forest.sparks.push({...star,t:forest.time})

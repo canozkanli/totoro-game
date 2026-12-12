@@ -1,6 +1,6 @@
 # Totoro’yla Küçük Prens
 
-Mei’yle ormanda yürü, 24 yıldızı topla ve *Küçük Prens*’i Totoro’dan Türkçe dinle. Sorunu yanıtlayınca Totoro masala kaldığı yerden devam eder.
+Mei’yle ormanda yürü, 24 yıldızı topla ve *Küçük Prens*’i Totoro’dan Türkçe dinle. Sorun ekranda Mei’nin adıyla görünür. Totoro yanıtını verir, sen yürüyünce masala devam eder.
 
 ![Mei ve ayçiçeği sepeti taşıyan Totoro, orman köprüsünün önünde](docs/river.jpg)
 
@@ -12,7 +12,7 @@ Node.js 22.13+ ve WebGL 2 destekli bir tarayıcı gerekir. `node server.mjs` kom
 
 ## Canlı ses
 
-Mac’te `Start-Live-Voice.command` dosyasını aç veya `node live.mjs` çalıştır. OpenAI API anahtarını terminale gir. Anlatım ve yanıtlar aynı yapay zekâ sesini kullanır. İkisi de ücretlidir.
+Mac’te `Start-Live-Voice.command` dosyasını aç veya `node live.mjs` çalıştır. OpenAI API anahtarını terminale gir. Anlatım ve yanıtlar aynı yapay zekâ sesini kullanır. Seslendirme ve soruları yazıya çevirme ücretlidir.
 
 Canlı ses kapalıyken cihazda Türkçe erkek sesi yoksa oyun yavaş İngilizceye geçer. [Çocuklar için veri koruma gereklilikleri](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance)
 

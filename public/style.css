@@ -79,6 +79,11 @@ kbd {display:inline-grid;width:21px;height:21px;border-radius:5px;font-size:12px
 .paper#caption {width:min(68%, 940px);min-height:clamp(138px,16.6vh,176px);gap:clamp(16px,1.75vw,32px);padding:22px clamp(22px,2vw,38px);position:relative}
 .portrait {position:relative;flex:none;width:clamp(72px,6.75vw,112px);aspect-ratio:1/1;border-radius:50%;border:2px solid #ffefd0;box-shadow:0 0 0 1.5px #bf9e55,0 2px 4px #72491c35;background:radial-gradient(ellipse at 62% 38%,#ffe6a0,#c6bc79)}
 .portrait span {display:block;position:absolute;inset:0;background-image:url(art/portraits.webp);background-size:200% 100%;background-position:0 50%;border-radius:50%}
+#caption.mei .portrait span {background-position:100% 50%}
+#caption.mei .speaker {color:#913c2d}
+#caption.mei .waves {display:none}
+#walkHint {display:flex;align-items:center;gap:6px;margin-top:8px;font:600 14px/1.3 var(--sans);color:#486649}
+#walkHint svg {width:18px;height:18px;fill:currentColor;flex:none;transform:rotate(13deg)}
 .portrait svg {position:absolute;width:54%;height:60%;bottom:-14%;left:-19%;transform:rotate(-45deg);filter:drop-shadow(0 1px 0 #fffae6)}
 .words {flex:1;min-width:0}
 .speaker {gap:clamp(6px,1vw,12px);font:700 clamp(19px,1.5vw,27px)/1.1 var(--face);color:var(--evergreen)}
@@ -119,7 +124,7 @@ dialog p {font-size:15px;line-height:1.5;margin:8px 0 16px}
 #ask.listening .round-mic {background:#e6ad47;color:#223a26;animation:listen 1.45s ease-out infinite}
 @keyframes listen {from {box-shadow:0 0 0 1px #fff3bd}to {box-shadow:0 0 0 15px #fff3bd00}}
 #caption.engaged #line {overflow-wrap:anywhere;max-height:24vh;overflow-y:auto}
-#caption.engaged .transport {display:none}
+#caption.engaged .transport,#caption.waiting .transport {display:none}
 #inquiry {margin:6px 0;gap:8px}
 #input {min-width:0;flex:1;height:40px}
 .suggestion {font:italic 16px/1.25 var(--face);text-align:left;border-radius:10px;background:#dac59442;color:#77441f;padding:5px 9px}
@@ -214,7 +219,8 @@ dialog p {font-size:15px;line-height:1.5;margin:8px 0 16px}
   .book-title {font-size:21px}
   .chapter-line {font-size:11px;margin-top:0}
   .speaker {display:none}
-  #caption.writing .speaker {display:flex}
+  #caption.engaged .speaker,#caption.waiting .speaker {display:flex}
+  #walkHint {margin-top:4px;font-size:12px}
   #line {font-size:14px;margin:0}
   .paper#caption {padding:13px 16px;min-height:72px}
   .move,#ask {font-size:11px}

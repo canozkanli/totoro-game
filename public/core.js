@@ -155,6 +155,7 @@
       this.epoch=0
     }
     get page() { return this.pages[this.index] }
+    get waitingForStep() { return this.blockers.has('step') }
     get active() { return this.playing && !this.blockers.size && !this.finished }
     interrupt(preserve) {
       this.epoch++
@@ -179,7 +180,15 @@
       if (!this.blockers.delete(reason)) return
       this.refresh(true)
     }
+    endQuestion(answered) {
+      if (!this.blockers.has('question')) return
+      // Exchange the two holds before refreshing. Even a single unblocked
+      // refresh would restart the audio while Mei is still standing still.
+      if (answered && this.playing && !this.finished) this.blockers.add('step')
+      this.release('question')
+    }
     jump(index, play=true) {
+      this.blockers.delete('step')
       this.index=clamp(index,0,this.pages.length-1)
       this.word=0
       this.playing=play
@@ -188,13 +197,14 @@
     }
     advance() {
       if (this.index+1<this.pages.length) return this.jump(this.index+1)
+      this.blockers.delete('step')
       this.playing=false
       this.finished=true
       this.word=0
       this.refresh()
     }
     refresh(preserve=false) {
-      this.interrupt(preserve)
+      this.interrupt(preserve || this.waitingForStep)
       this.changed(this)
       if (!this.active) return
       const epoch=this.epoch, start=this.word
@@ -206,51 +216,69 @@
     }
   }
 
-  // Match Turkish suffixes and unaccented keyboard input as well as older
-  // English prompts. Keep the spoken answer in the language of the book.
+  // Each topic has a short, matching reply for both device voices.
   const facts = [
-    [/\b(yazar|yazdi|kim yaz|kim cizdi|author|writer|wrote|saint.exupery)/, 'Küçük Prens’i Fransız yazar Antoine de Saint-Exupéry yazmış, resimlerini de kendisi çizmiş. O da bir pilotmuş.'],
-    [/\b(ayril|birak|terk|neden gitti|niye gitti|yola cik|leave|left|travel|wander|ran away|fly away)/, 'Küçük Prens gülünü çok seviyormuş. Ama onun gururlu sözlerinin ardındaki sevgiyi o zamanlar henüz anlayamıyormuş.'],
-    [/\b(gunes|gun bat|kirk dort|44|sunset|sun going down)/, 'Gezegeni öyle küçükmüş ki sandalyesini biraz kaydırınca güneşin batışını yeniden görebiliyormuş. Üzüldüğünde bu ona iyi gelirmiş.'],
-    [/\b(fil(?:i|in|e|ler)?\b|sapka|boa|elephant|hat)/, 'Büyükler resmin dış çizgilerine bakıp bir şapka görmüşler. Küçük Prens ise boa yılanının karnındaki fili hemen fark etmiş.'],
-    [/\b(kutu|ciz|resim|box|draw|drew|picture)/, 'Pilot, üstünde üç delik olan bir kutu çizmiş. Böylece Küçük Prens kutunun içinde tam istediği gibi bir koyun hayal edebilmiş.'],
-    [/\b(baobab|koyun|kuzu|filiz|kokler|agizlik|sheep|sprout|roots|muzzle)/, 'Koyun, baobab filizlerini büyüyüp gezegeni parçalamadan yiyebilirmiş. Ama ya gülü de yerse? İşte Küçük Prens ağızlığı bunun için istemiş.'],
-    [/\b(is adam|isadam|sayiyor|saymak|businessman|counting|owns|rich)/, 'İş adamı, saydığı yıldızların kendisine ait olduğunu sanıyormuş. Küçük Prens ise onun yıldızlara nasıl bir faydası dokunduğunu merak etmiş.'],
-    [/\b(fener|lamba|isikci|lamplighter|lamp|lantern|light)/, 'Fenerci yalnızca kendisini düşünmüyormuş. Feneri her yaktığında bir başkasının da yolunu aydınlatabilirmiş. Küçük Prens onu bu yüzden sevmiş.'],
-    [/\b(bahce|agla|bes bin|5000|garden|cry|cried|many roses)/, 'Küçük Prens kendi gülünün dünyada bir tane olduğunu sanıyormuş. Bahçede binlercesini görünce üzülmüş. Gülünü eşsiz kılanın birlikte geçirdikleri zaman olduğunu sonradan anlamış.'],
-    [/\b(bugday|basak|saclar|wheat|golden field|hair)/, 'Buğday başakları Küçük Prens’in saçları gibi altın sarısıymış. Artık rüzgâr başakları salladıkça tilki dostunu hatırlayacakmış.'],
-    [/\b(tilki|evcil|bag kur|dost|arkadas|fox|tam[ei]|bond|friend)/, 'Tilkiye göre evcilleştirmek, birbirine zaman ayırıp bağ kurmakmış. Düşünsene, önce hiç tanımadığın biri, sonra her gün yolunu gözlediğin dostun oluyor.'],
-    [/\b(kuyu|su\b|suyu|suda|susuz|icti|icme|cikrik|kova|water|well|drink|thirst|pulley)/, 'O kuyuya ulaşmak için pilotla Küçük Prens bütün gece birlikte yürümüşler. Suyun tadında yıldızlar, dostlukları ve kovayı çeken ellerin emeği de varmış.'],
-    [/\b(yilan|sonu|oldu mu|olmus mu|olum|don|evine|kaybol|kahkaha|yildiz|snake|end|died|death|dead|back|return|home|gone|disappear|laugh|star)/, 'Pilot onun eve vardığını görememiş. Yine de küçük dostunun gülüne kavuştuğuna inanmak istiyor. Yıldızlara bakınca onun kahkahasını duyuyor.'],
-    [/\b(gul|cicek|diken|sevgi|seviyor|sorumlu|kalp|onem|deger|ozel|essiz|ders|mesaj|rose|flower|thorn|petal|love|responsibility|important|heart|lesson|moral|special|message|meaning)/, 'Küçük Prens her sabah gülünü sulamış, onu dinlemiş, rüzgârdan korumuş. Onca gülün arasında kendi gülünü biricik yapan, ona verdiği emekmiş.'],
-    [/\b(pilot|ucak|ucag|yalniz|motor|col|sahra|kum|anlatici|fly|plane|alone|engine|desert|crash|sahara|sand|narrator)/, 'Pilot Sahra Çölü’nün üzerinde tek başına uçarken motoru bozulmuş. Kumlara güvenle inmiş ama uçağı onarmak için yanında kimse yokmuş.'],
-    [/\b(gezegen|prens|asteroit|yanardag|b.?612|nereden|who|planet|asteroid|prince|from|volcano)/, 'Küçük Prens, B altı yüz on iki adlı küçücük bir gezegenden gelen meraklı bir yolcu. Evinde üç yanardağı ve çok sevdiği bir gülü var.']
-  ]
-  const englishAnswers = [
-    'A French pilot named Antoine de Saint-Exupéry wrote the story and drew the pictures too.',
-    'The little prince loved his rose. He had not yet learned to hear the love behind her proud words.',
-    'His planet was so tiny that moving his chair let him see another sunset. It helped when he felt sad.',
-    'The grown-ups saw a hat. The little prince spotted an elephant inside a big snake.',
-    'The pilot drew a box with three little holes. The prince could imagine just the sheep he wanted inside.',
-    'The sheep could eat the baobab sprouts before they grew too big. But what if it ate the rose too?',
-    'The businessman thought counting the stars made them his. The prince wondered how that helped the stars.',
-    'The lamplighter cared about others. His light could help someone find their way.',
-    'He thought his rose was the only one. Later, he learned that their time together made her special.',
-    'The wheat was golden like his hair. Each time the wind blew through it, the fox would remember his friend.',
-    'The fox taught him that friends grow close by spending time together, a little each day.',
-    'They walked all night together to find that well. Each sip reminded them of the stars and their friendship.',
-    'The pilot hoped his little friend had reached his rose. When he looked up, the stars seemed to laugh.',
-    'He watered his rose and kept her safe from the wind. All that care made her special to him.',
-    'The pilot was flying alone when his engine broke. He landed safely in the sand, far from anyone else.',
-    'The little prince comes from a tiny planet called B six twelve. He has three volcanoes and one dear rose.'
+    [/\b(yazar|yazdi|kim yaz|kim cizdi|author|writer|wrote|saint.exupery)/,
+      'Küçük Prens’i Antoine de Saint-Exupéry yazmış ve resimlemiş.',
+      'Antoine de Saint-Exupéry wrote the story and drew the pictures.'],
+    [/\b(ayril|birak|terk|neden gitti|niye gitti|yola cik|leave|left|travel|wander|ran away|fly away)/,
+      'Gülü çok gururlu konuşuyormuş. Küçük Prens de onun sevgisini anlayamamış.',
+      'He couldn’t hear the love behind his rose’s proud words yet.'],
+    [/\b(gunes|gun bat|kirk dort|44|sunset|sun going down)/,
+      'Gezegeni öyle küçükmüş ki sandalyesini kaydırınca gün batımını yeniden görebiliyormuş.',
+      'On his tiny planet, he could see another sunset just by moving his chair.'],
+    [/\b(fil(?:i|in|e|ler)?\b|sapka|boa|elephant|hat)/,
+      'Büyükler şapka sanmış ama resimde bir fili yutmuş boa yılanı varmış.',
+      'It looked like a hat, but it was a snake with an elephant inside.'],
+    [/\b(kutu|ciz|resim|box|draw|drew|picture)/,
+      'Küçük Prens, kutunun içinde tam istediği koyunu hayal edebilmiş.',
+      'Inside the box, he could imagine just the sheep he wanted.'],
+    [/\b(agizlik|muzzle)/,
+      'Koyun gülünü yemesin diye bir ağızlık istemiş.',
+      'He wanted a muzzle to keep the sheep from eating his rose.'],
+    [/\b(baobab|koyun|kuzu|filiz|kokler|sheep|sprout|roots)/,
+      'Koyun, baobab filizlerini daha küçücükken yesin istemiş.',
+      'He wanted the sheep to eat the tiny baobab sprouts.'],
+    [/\b(is adam|isadam|sayiyor|saymak|businessman|counting|owns|rich)/,
+      'İş adamı, saydığı yıldızların kendisine ait olduğunu sanıyormuş.',
+      'The businessman thought the stars belonged to him because he counted them.'],
+    [/\b(fener|lamba|isikci|lamplighter|lamp|lantern|light)/,
+      'Fenerci, ışığıyla başkalarının da yolunu aydınlatıyormuş.',
+      'The lamplighter cared about others and lit their way.'],
+    [/\b(gul|cicek|rose|flower).*\b(kac|sayisi)|\b(kac|how many).*\b(gul|rose)/,
+      'Bahçede beş bin gül varmış.',
+      'There were five thousand roses in the garden.'],
+    [/\b(bahce|agla|bes bin|5000|garden|cry|cried|many roses)/,
+      'Gülünü dünyada tek sanıyormuş. Bahçede binlerce gül görünce üzülmüş.',
+      'He thought his rose was the only one. Then he saw thousands.'],
+    [/\b(bugday|basak|saclar|wheat|golden field|hair)/,
+      'Altın sarısı başaklar tilkiye Küçük Prens’in saçlarını hatırlatıyormuş.',
+      'The golden wheat reminded the fox of his friend’s hair.'],
+    [/\b(tilki|evcil|bag kur|dost|arkadas|fox|tam[ei]|bond|friend)/,
+      'Tilkiye göre dost olmak için birbirimize zaman ayırmamız gerekirmiş.',
+      'The fox taught him that spending time together turns strangers into friends.'],
+    [/\b(kuyu|su\b|suyu|suda|susuz|icti|icme|cikrik|kova|water|well|drink|thirst|pulley)/,
+      'Kuyuya birlikte yürümüşler. Suyu güzelleştiren de o yolculukmuş.',
+      'The long walk they shared made the water taste sweeter.'],
+    [/\b(yilan|sonu|oldu mu|olmus mu|olum|don|evine|kaybol|kahkaha|yildiz|snake|end|died|death|dead|back|return|home|gone|disappear|laugh|star)/,
+      'Pilot da bilmiyor, Mei. Ama Küçük Prens’in gülüne kavuştuğuna inanıyor.',
+      'The pilot isn’t sure, Mei. He believes the prince found his rose again.'],
+    [/\b(gul|cicek|diken|sevgi|seviyor|sorumlu|kalp|onem|deger|ozel|essiz|ders|mesaj|rose|flower|thorn|petal|love|responsibility|important|heart|lesson|moral|special|message|meaning)/,
+      'Gülünü biricik yapan, ona ayırdığı zamanmış.',
+      'His rose was special because of the time he spent caring for her.'],
+    [/\b(pilot|ucak|ucag|yalniz|motor|col|sahra|kum|anlatici|fly|plane|alone|engine|desert|crash|sahara|sand|narrator)/,
+      'Pilot tek başına uçarken uçağının motoru bozulmuş.',
+      'The pilot was flying alone when his engine broke.'],
+    [/\b(gezegen|prens|asteroit|yanardag|b.?612|nereden|who|planet|asteroid|prince|from|volcano)/,
+      'Küçük Prens, B altı yüz on iki adlı minicik bir gezegenden gelmiş.',
+      'The little prince came from a tiny planet called B six twelve.']
   ]
   function answer(question,english=false) {
     const input=question.toLocaleLowerCase('tr-TR').replaceAll('ı','i')
       .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-    const index=facts.findIndex(([pattern])=>pattern.test(input))
-    if (english) return englishAnswers[index] || 'I am not quite sure, Mei. You can ask me about the fox or the rose.'
-    return facts[index]?.[1] ||
-      'Bunu henüz bilmiyorum, Mei. İstersen bana pilotu, gülü, koyunu ya da tilkiyi sorabilirsin.'
+    const match=facts.find(([pattern])=>pattern.test(input))
+    if (match) return match[english?2:1]
+    return english?'I’m not quite sure, Mei.':'Bunu henüz bilmiyorum, Mei.'
   }
   const api={Trail,Reader,answer,distance,cap,clamp,mix,approach,turn,centre,tangent,crossing,onBridge,bridgeY,width,edge,elevation,groveRandom}
   if (typeof module !== 'undefined') module.exports=api

@@ -118,3 +118,20 @@ test('story and answers share a gentle voice, with no input detection for narrat
   assert.deepEqual(sessions[2].audio.output,sessions[3].audio.output)
   assert.match(sessions[3].instructions,/Answer in English/)
 })
+
+test('only spoken questions request transcription, with client-paced, concise responses',async()=>{
+  const sessions=[]
+  const server=gameServer(env,async(url,init)=>{
+    sessions.push(JSON.parse(init.body.get('session')))
+    return new Response('v=0')
+  })
+  for (const options of [{microphone:true},{microphone:true,english:true},{},{story:true,microphone:true}])
+    await send(server,'/api/session','POST',JSON.stringify({...JSON.parse(body),...options}))
+  assert.deepEqual(sessions.map(s=>s.audio.input.transcription?.language),['tr','en',undefined,undefined])
+  assert.equal(sessions[0].audio.input.turn_detection.create_response,false)
+  assert.equal(sessions[0].audio.input.transcription.model,'gpt-4o-mini-transcribe')
+  assert.match(sessions[0].instructions,/Tek kısa cümle/)
+  assert.match(sessions[0].instructions,/16 kelime/)
+  assert.match(sessions[1].instructions,/16 words/)
+  assert.doesNotMatch(sessions[3].instructions,/16 kelime/)
+})

@@ -110,7 +110,8 @@ test('a long forward walk clears several bridges and releases distant geometry',
 test('export starts, draws, walks, asks Totoro, resumes the story and changes chapters',()=>{
   const markup=build(),elements=new Map(),listeners={},frames=[],timers=[]
   const stub=()=>({
-    classList:{toggle(){},remove(){}},style:{setProperty(){}},children:[],
+    classList:{items:new Set(),toggle(c,on){if(on)this.items.add(c);else this.items.delete(c)},remove(c){this.items.delete(c)}},
+    style:{setProperty(){}},children:[],
     append(el){this.children.push(el)},addEventListener(){},replaceChildren(){this.children=[]},
     setAttribute(k,v){this[k]=v},getBoundingClientRect(){return {left:0,top:599,width:1280,height:760}},
     querySelector:stub,click(){this.onclick()},showModal(){this.open=true},close(){this.open=false}
@@ -124,6 +125,7 @@ test('export starts, draws, walks, asks Totoro, resumes the story and changes ch
     bufferData(type,values){assert.ok(ArrayBuffer.isView(values));uploads++},
     drawElements(type,length){assert.ok(length>0);draws++}
   },{get:(g,k)=>g[k]??(/^[A-Z_0-9]+$/.test(k)?1:()=>{})})
+  ui('forest').getBoundingClientRect=()=>({left:0,top:0,width:1280,height:760})
   ui('forest').getContext=type=>type==='webgl2'?gl:null
   const listen=(event,handler)=>{listeners[event]=handler}
   const document={getElementById:ui,documentElement:stub(),createElement:stub,
@@ -164,26 +166,75 @@ test('export starts, draws, walks, asks Totoro, resumes the story and changes ch
   assert.match(ui('line').textContent,/Sahra/)
   key('KeyQ')
   rec.onstart()
-  rec.onresult({results:[[{transcript:'Pilot neden yalnızdı?'}]]})
+  assert.ok(rec.interimResults)
+  const hear=(text,isFinal)=>rec.onresult({results:[Object.assign([{transcript:text}],{isFinal})]})
+  hear('Pilot nerede',false)
+  assert.equal(ui('speaker').textContent,'Mei')
+  assert.ok(ui('caption').classList.items.has('mei'))
+  assert.equal(ui('line').textContent,'Pilot nerede')
+  assert.ok(ui('ask').classList.items.has('listening'))
+  rec.onspeechend()
+  assert.ok(!ui('ask').classList.items.has('listening'))
+  hear('Pilot neden yalnızdı?',true)
+  assert.equal(ui('line').textContent,'Pilot neden yalnızdı?')
+  assert.equal(ui('speaker').textContent,'Mei')
+  timers.at(-1)()
   assert.match(ui('line').textContent,/motor/)
+  assert.equal(ui('speaker').textContent,'Totoro')
+  assert.ok(!ui('caption').classList.items.has('mei'))
+  key('KeyW')
+  frame(226)
   timers.at(-1)()
   timers.at(-1)()
+  const reply=ui('line').textContent
+  assert.match(reply,/motor/)
+  assert.equal(ui('walkHint').hidden,false)
+  // No automatic restart for old keys, auto-walk, camera, a menu or a cancelled follow-up.
+  ui('auto').checked=true
+  ui('auto').onchange()
+  key('KeyR')
+  for(let i=227;i<240;i++) frame(i)
+  key('Escape')
+  ui('close').onclick()
+  key('KeyQ')
+  rec.onstart()
+  hear('İkinci soru',false)
+  key('Escape')
+  assert.equal(ui('line').textContent,reply)
+  assert.equal(ui('walkHint').hidden,false)
+  listeners.keyup({code:'KeyW'})
+  key('ArrowUp')
+  assert.equal(ui('line').textContent,reply)
+  frame(240)
+  listeners.keyup({code:'ArrowUp'})
+  assert.equal(ui('walkHint').hidden,true)
   assert.match(ui('line').textContent,/Sahra/)
   key('KeyT')
   assert.equal(ui('writing').hidden,false)
   assert.ok(!ui('panel').open)
   ui('suggest').onclick()
+  assert.equal(ui('speaker').textContent,'Mei')
+  assert.equal(ui('line').textContent,book.chapters[0].question)
+  timers.at(-1)()
+  assert.equal(ui('speaker').textContent,'Totoro')
   assert.match(ui('line').textContent,/motor/)
   timers.at(-1)()
   timers.at(-1)()
   assert.ok(!ui('panel').open)
+  assert.equal(ui('walkHint').hidden,false)
+  const canvas=ui('forest')
+  canvas.setPointerCapture=()=>{}
+  canvas.onpointerdown({isPrimary:true,button:0,pointerId:1,clientX:640,clientY:475})
+  canvas.onpointerup({isPrimary:true,pointerId:1,clientX:640,clientY:475,timeStamp:4000})
+  frame(241)
+  assert.equal(ui('walkHint').hidden,true)
   assert.match(ui('toggle').title,/duraklat/)
   key('KeyN')
   assert.match(ui('line').textContent,/motoru bozulmuş/)
   key('KeyC')
   ui('chapterList').children[7].onclick()
   assert.equal(ui('chapter').textContent,'8. Bölüm')
-  frame(226)
+  frame(242)
 })
 
 test('both paws lift to ear height and the talking mouth opens continuously',()=>{

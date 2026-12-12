@@ -16,7 +16,7 @@ export const fallback = 'gpt-realtime-2.1-mini'
 function sessionFor(model, page, options) {
   const {chapter} = book.pages[page]
   const heard = book.pages.slice(Math.max(0, page - 4), page + 1).map(p => p.text).join(' ')
-  const {story=false,english=false,speed=1}=options
+  const {story=false,english=false,speed=1,microphone=false}=options
   const voice=english?
     'Speak in slow, simple English. Use a warm, gentle male storytelling voice, with short pauses for small children.':
     'Yumuşak, sevimli ve tok bir erkek sesiyle, küçük bir çocuğa masal anlatır gibi yavaş konuş. Doğal İstanbul Türkçesi kullan. İngilizce aksan kullanma. Türkçedeki ı, i, ö, ü, ç, ş ve yumuşak g seslerine dikkat et. Mei adını Mey diye söyle.'
@@ -25,8 +25,10 @@ function sessionFor(model, page, options) {
     instructions: story?voice:[
       voice,
       'Sen Mei ile ormanda yürüyen, masal anlatan sevecen orman ruhu Totoro’sun.',
-      english?'Answer in English about The Little Prince in one or two short sentences. Use at most 32 words.':
-      'Küçük Prens hakkındaki soruyu sıcak, doğal bir sesle Türkçe yanıtla. Bir veya iki kısa cümle kur, 32 kelimeyi geçme.',
+      english?'Answer in English about The Little Prince. Use one short, warm sentence. Add a second only if essential. At most 16 words total.':
+      'Küçük Prens hakkındaki soruyu sıcak, doğal bir sesle Türkçe yanıtla. Tek kısa cümle kur. Çok gerekirse iki cümle kullan, toplam 16 kelimeyi geçme.',
+      'Doğrudan cevap ver. Çocuğun kolayca anlayacağı gündelik sözcükler seç. Soruyu tekrarlama, övgüyle başlama, sona soru ekleme.',
+      'Her yanıtta Mei diye seslenmen gerekmez.',
       'Kendi sözcüklerini kullan. Özellikle sorulmadıkça ileride olacakları anlatma. Öyküyü sürdürme.',
       'Küçük bir çocukla konuşuyorsun. Kişisel bilgi isteme veya tekrarlama. Korkutucu ayrıntılara girme.',
       'Konu farklıysa nazikçe masala dön. Soruyu anlamadıysan tekrar etmesini iste.',
@@ -35,8 +37,14 @@ function sessionFor(model, page, options) {
     ].join(' '),
     output_modalities:['audio'],
     audio:{
-      input:{turn_detection:story?null:{type:'server_vad', silence_duration_ms:1050, prefix_padding_ms:350,
-        create_response:true, interrupt_response:false}},
+      input:{
+        transcription:microphone && !story ? {
+          model:'gpt-4o-mini-transcribe',language:english?'en':'tr'
+        }:undefined,
+        turn_detection:story?null:{type:'server_vad', silence_duration_ms:1050, prefix_padding_ms:350,
+          // For a spoken question the client shows Mei's words before requesting the reply.
+          create_response:!microphone,interrupt_response:false}
+      },
       output:{voice:'cedar',speed:english?Math.min(.84,.8*speed):.9*speed}
     }
   }
@@ -114,7 +122,7 @@ export function gameServer(env = process.env, request = fetch) {
       try {
         const result = await exchange(data.sdp,data.page,env,request,
           AbortSignal.any([control.signal,AbortSignal.timeout(23000)]),{
-            story:data.story===true,english:data.english===true,
+            story:data.story===true,english:data.english===true,microphone:data.microphone===true,
             speed:[.8,1,1.25].includes(data.speed)?data.speed:1
           })
         return json(result.error?502:200,result)
