@@ -156,28 +156,28 @@
     }
     get page() { return this.pages[this.index] }
     get active() { return this.playing && !this.blockers.size && !this.finished }
-    interrupt() {
+    interrupt(preserve) {
       this.epoch++
-      this.speech.stop()
+      this.speech.stop(preserve)
     }
     play() {
       if (this.finished) return this.jump(0)
       if (this.playing) return
       this.playing=true
-      this.refresh()
+      this.refresh(true)
     }
     pause() {
       this.playing=false
-      this.refresh()
+      this.refresh(true)
     }
     hold(reason) {
       if (this.blockers.has(reason)) return
       this.blockers.add(reason)
-      this.refresh()
+      this.refresh(true)
     }
     release(reason) {
       if (!this.blockers.delete(reason)) return
-      this.refresh()
+      this.refresh(true)
     }
     jump(index, play=true) {
       this.index=clamp(index,0,this.pages.length-1)
@@ -193,8 +193,8 @@
       this.word=0
       this.refresh()
     }
-    refresh() {
-      this.interrupt()
+    refresh(preserve=false) {
+      this.interrupt(preserve)
       this.changed(this)
       if (!this.active) return
       const epoch=this.epoch, start=this.word
@@ -202,7 +202,7 @@
         if (epoch===this.epoch && start+at<this.page.text.length) this.word=start+at
       },()=>{
         if (epoch===this.epoch && this.active) this.advance()
-      })
+      },this.page,this.index,start)
     }
   }
 
@@ -226,10 +226,30 @@
     [/\b(pilot|ucak|ucag|yalniz|motor|col|sahra|kum|anlatici|fly|plane|alone|engine|desert|crash|sahara|sand|narrator)/, 'Pilot Sahra Çölü’nün üzerinde tek başına uçarken motoru bozulmuş. Kumlara güvenle inmiş ama uçağı onarmak için yanında kimse yokmuş.'],
     [/\b(gezegen|prens|asteroit|yanardag|b.?612|nereden|who|planet|asteroid|prince|from|volcano)/, 'Küçük Prens, B altı yüz on iki adlı küçücük bir gezegenden gelen meraklı bir yolcu. Evinde üç yanardağı ve çok sevdiği bir gülü var.']
   ]
-  function answer(question) {
+  const englishAnswers = [
+    'A French pilot named Antoine de Saint-Exupéry wrote the story and drew the pictures too.',
+    'The little prince loved his rose. He had not yet learned to hear the love behind her proud words.',
+    'His planet was so tiny that moving his chair let him see another sunset. It helped when he felt sad.',
+    'The grown-ups saw a hat. The little prince spotted an elephant inside a big snake.',
+    'The pilot drew a box with three little holes. The prince could imagine just the sheep he wanted inside.',
+    'The sheep could eat the baobab sprouts before they grew too big. But what if it ate the rose too?',
+    'The businessman thought counting the stars made them his. The prince wondered how that helped the stars.',
+    'The lamplighter cared about others. His light could help someone find their way.',
+    'He thought his rose was the only one. Later, he learned that their time together made her special.',
+    'The wheat was golden like his hair. Each time the wind blew through it, the fox would remember his friend.',
+    'The fox taught him that friends grow close by spending time together, a little each day.',
+    'They walked all night together to find that well. Each sip reminded them of the stars and their friendship.',
+    'The pilot hoped his little friend had reached his rose. When he looked up, the stars seemed to laugh.',
+    'He watered his rose and kept her safe from the wind. All that care made her special to him.',
+    'The pilot was flying alone when his engine broke. He landed safely in the sand, far from anyone else.',
+    'The little prince comes from a tiny planet called B six twelve. He has three volcanoes and one dear rose.'
+  ]
+  function answer(question,english=false) {
     const input=question.toLocaleLowerCase('tr-TR').replaceAll('ı','i')
       .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-    return facts.find(([pattern])=>pattern.test(input))?.[1] ||
+    const index=facts.findIndex(([pattern])=>pattern.test(input))
+    if (english) return englishAnswers[index] || 'I am not quite sure, Mei. You can ask me about the fox or the rose.'
+    return facts[index]?.[1] ||
       'Bunu henüz bilmiyorum, Mei. İstersen bana pilotu, gülü, koyunu ya da tilkiyi sorabilirsin.'
   }
   const api={Trail,Reader,answer,distance,cap,clamp,mix,approach,turn,centre,tangent,crossing,onBridge,bridgeY,width,edge,elevation,groveRandom}

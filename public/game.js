@@ -7,7 +7,7 @@
   let saved={}
   try {saved=JSON.parse(localStorage.getItem(storageKey)) || {}} catch { /* Private browsing. */ }
   const settings={muted:!!saved.muted,ambience:saved.ambience!==false,
-    spoken:saved.spoken!==false,auto:!!saved.auto,speed:[.8,1,1.25].includes(saved.speed) ? saved.speed:1}
+    spoken:saved.spoken!==false,english:!!saved.english,online:saved.online!==false,auto:!!saved.auto,speed:[.8,1,1.25].includes(saved.speed) ? saved.speed:1}
   const trail=new Trail()
   const starts=chapters.map((_,i)=>pages.findIndex(p=>p.chapter===i))
   const ids=chapters.map(({seed},index)=>{
@@ -17,25 +17,20 @@
   const found=new Set(ids.flat().filter(id=>Array.isArray(saved.found) && saved.found.includes(id)))
   const forest=new Forest($('forest'),$('deck'),trail,found)
   const woods=new AudioGarden.Woods(settings)
-  const voice=new AudioGarden.Speaker(settings,()=>toast('Türkçe ses kullanılamıyor. Anlatım altyazıyla sürüyor.',6500))
   const keys=new Set()
   const panel=$('panel')
-  const controls=[$('speak'),$('inquiry'),$('suggest')]
-  let grab=null, lastTap=null
-  let pointer=null, current=-1, question=null, live=false, manual=false, toastTimer
-  let lastWarning=-10, answering=false
-  const reader=new Reader(pages,voice,render,Number.isInteger(saved.index)?saved.index:0)
-  if (/^https?:$/.test(location.protocol)) {
-    fetch('/api/status').then(r=>r.json()).then(status=>{
-      live=!!status.live
-      if (panel.open && !$('questions').hidden && !question) prepareQuestion()
-      if (live && location.hash==='#voice' && !panel.open) {
-        history.replaceState(null,'',location.pathname)
-        show('questions')
-        ask('',true)
-      }
-    }).catch(()=>{})
+  let grab=null,lastTap=null,pointer=null,current=-1,question=null,stage='',toastTimer
+  let lastWarning=-10,live=false,offline=false,hasStarted=false
+  const online=()=>live && settings.online && !offline
+  function fallback(message,disconnected=false) {
+    if (disconnected) {
+      offline=true
+      syncSettings()
+    }
+    toast(message || 'Erkek sesi bulunamadı. Totoro’nun sözlerini aşağıdan okuyabilirsin.',5500)
   }
+  const voice=new Narrator(settings,woods,online,fallback)
+  const reader=new Reader(pages,voice,render,Number.isInteger(saved.index)?saved.index:0)
   const save=()=>{
     try {localStorage.setItem(storageKey,JSON.stringify({...settings,found:[...found],index:reader.index}))} catch {}
   }
@@ -65,11 +60,10 @@
       trail.load(chapter,chapters[chapter].seed,Web3.utils)
       forest.switchTo(chapters[chapter].scene)
     }
-    $('line').textContent=r.finished?'Masalımız burada bitti. Yıldızların altında bir kez daha yürüyelim mi, Mei?':text
-    $('caption').classList.toggle('speaking',r.active && !settings.muted && settings.spoken)
+    if (!stage) $('line').textContent=r.finished?'Masalımız burada bitti. Yıldızların altında bir kez daha yürüyelim mi, Mei?':text
     icon('toggle',r.finished?'replay':r.playing?'pause':'play',
       (r.finished?'Masalı baştan dinle':r.playing?'Masalı duraklat':'Masalı başlat')+' (Boşluk)')
-    $('next').disabled=r.finished
+    $('next').disabled=!!stage || r.finished
     ;[...$('progress').children].forEach((part,i)=>{
       const fraction=i<chapter || r.finished ? 1 : i>chapter?0:(line+1)/chapters[i].lines.length
       part.style.setProperty('--p',fraction*100+'%')
@@ -85,6 +79,7 @@
   }
   function togglePlay() {
     woods.unlock()
+    if (stage) return finishQuestion()
     if (reader.playing) reader.pause()
     else reader.play()
   }
@@ -92,12 +87,20 @@
     woods.unlock()
     settings.muted=!settings.muted
     syncSettings()
+    if (stage) return finishQuestion()
     reader.refresh()
   }
   function syncSettings() {
     for (const key of ['spoken','ambience','auto']) $(key).checked=settings[key]
     $('speed').value=settings.speed
-    woods.update(panel.open || document.hidden)
+    $('language').value=settings.english?'en':'tr'
+    $('liveOption').hidden=!live
+    $('online').checked=online()
+    $('ai').hidden=!online()
+    $('notice').textContent=online()?
+      'Ses yapay zekâyla üretilir. Masal ve sorular OpenAI’a iletilir. API kullanımı ücretlidir. Mikrofon yalnızca Q ile açılır ve sorun bitince kapanır. Kişisel bilgi paylaşma.':
+      'Mikrofonu Q ile açabilirsin. Tarayıcının konuşma tanıma hizmeti sesi işleyebilir. İstersen sorunu T ile yazabilirsin.'
+    woods.update(panel.open || document.hidden || !!stage)
     icon('sound',settings.muted?'mute':'volume',settings.muted?'Sesi aç (M)':'Sesi kapat (M)')
     save()
   }
@@ -117,9 +120,6 @@
   }
   function dismiss() {
     if (!panel.open) return
-    question?.close()
-    answering=false
-    question=null
     panel.close()
     woods.update(document.hidden)
     reader.release('panel')
@@ -127,79 +127,85 @@
   function show(name) {
     if (panel.open) return
     if (window.navigator?.userActivation?.hasBeenActive!==false) woods.unlock()
-    woods.update(true)
     clearMove()
     reader.hold('panel')
-    const titles={contents:'Küçük Prens',preferences:'Yürüyüş ayarları',questions:'Totoro’ya sor'}
+    if (stage) finishQuestion()
+    woods.update(true)
+    const titles={contents:'Küçük Prens',preferences:'Yürüyüş ayarları'}
     for (const id of Object.keys(titles)) $(id).hidden=id!==name
     $('panelTitle').textContent=titles[name]
     if (name==='contents') chaptersPanel()
-    if (name==='questions') {manual=false;prepareQuestion()}
     panel.showModal()
     panel.scrollTop=0
   }
-  function prepareQuestion(message) {
-    answering=false
-    const online=live&&!manual
-    $('mode').textContent=online?'Canlı yanıtlar · OpenAI Realtime':'Masalla ilgili hazır yanıtlar'
-    $('voiceControls').hidden=!live
-    $('checkVoice').hidden=!online
-    $('changeMode').textContent=online?'Hazır yanıtları kullan':'Canlı yanıtları kullan'
-    $('prompt').textContent=message || 'Masalla ilgili neyi merak ediyorsun?'
-    controls.forEach(el=>el.hidden=false)
-    $('speak').querySelector('span').textContent='Konuş'
-    $('speak').classList.remove('listening')
-    $('input').value=''
-    $('suggest').textContent=chapters[current].question
-    $('notice').textContent=online?
-      'Soruların OpenAI’a iletilir. Konuşman bittiğinde mikrofon kapanır. Yanıtları yapay zekâ seslendirir.':
-      'Masalla ilgili sorunu Türkçe sorabilirsin. Sesli sorular için tarayıcının konuşma tanıma hizmeti kullanılır. İstersen yazabilirsin.'
+  // The same caption holds the story, microphone status and reply.
+  // No dialog takes focus, and the trail keeps moving under the player's control.
+  function display(next,message) {
+    stage=next
+    const writing=next==='writing', listening=next==='listening'
+    $('caption').classList.toggle('engaged',!!next)
+    $('caption').classList.toggle('writing',writing)
+    $('toggle').disabled=!!next
+    $('next').disabled=!!next || reader.finished
+    $('writing').hidden=!writing
+    $('line').hidden=writing
+    if (message) $('line').textContent=message
+    $('ask').classList.toggle('listening',listening)
+    $('ask').setAttribute('aria-pressed',String(!!next))
+    $('askLabel').textContent=next?'İptal et':'Totoro’ya sor'
+    $('ask').title=next?'Masala dön (Q veya Esc)':'Totoro’ya soru sor (Q)'
+    $('ask').setAttribute('aria-label',$('ask').title)
+    if (writing) {
+      $('suggest').textContent=chapters[current].question
+      $('input').value=''
+      $('input').focus?.()
+    } else $('input').blur?.()
   }
-  function ask(text='',checkOnly=false) {
-    if (question) return
-    if (!checkOnly) woods.unlock()
-    const online=live&&!manual
-    $('voiceControls').hidden=true
-    const task=new Question({
-      settings,page:reader.index,
-      update(stage,message) {
-        answering=stage==='answer'
-        $('prompt').textContent=message
-        controls.forEach(el=>el.hidden=true)
-        $('speak').hidden=stage!=='listening'
-        $('speak').classList.toggle('listening',stage==='listening')
-        $('speak').querySelector('span').textContent='Dinlemeyi iptal et'
-        $('notice').textContent=checkOnly?'Bu denetim sırasında mikrofonun kapalı kalır.':
-          stage==='answer' && reader.playing?'Yanıt bitince masal kaldığı yerden devam edecek.':'Masala dönmek için pencereyi kapat.'
-        if (task.model) $('mode').textContent='Canlı yanıtlar · '+task.model
+  function finishQuestion(message) {
+    if (!stage) return
+    const task=question
+    question=null
+    task?.close()
+    display('')
+    woods.update(panel.open || document.hidden)
+    if (message) toast(message,5000)
+    reader.release('question')
+  }
+  function beginQuestion(writing=false,text='') {
+    woods.unlock()
+    woods.update(true)
+    reader.hold('question')
+    if (writing) return display('writing')
+    display('connecting','Totoro hazırlanıyor…')
+    const task=question=new Question({
+      settings,page:reader.index,context:woods.context,speaker:voice.local,
+      update(next,message) {
+        if (task===question) display(next,message)
       },
-      complete() {
-        if (!checkOnly) return dismiss()
-        question=null
-        prepareQuestion('Bağlantı kuruldu. Totoro’ya soru sormak için Konuş’a bas. Masala başlamak için bu pencereyi kapat.')
-        $('mode').textContent='Bağlandı · '+task.model
-      },
-      failed(message) {
-        question=null
-        prepareQuestion(message)
-        if (online) $('mode').textContent=checkOnly?'Ses bağlantısı kurulamadı':'Canlı görüşme kesildi'
-      }
+      complete() {if (task===question) finishQuestion()},
+      failed(message) {if (task===question) finishQuestion(message)}
     })
-    question=task
-    task.start(online,text,checkOnly)
+    task.start(online(),text)
   }
-  $('checkVoice').onclick=()=>ask('',true)
-  $('changeMode').onclick=()=>{manual=!manual;prepareQuestion()}
-  $('ask').onclick=()=>show('questions')
-  $('speak').onclick=()=>{
-    if (question) {question.close();question=null;prepareQuestion()}
-    else ask()
+  function ask() {
+    if (reader.blockers.has('setup')) return toast('Ses ayarları hazırlanıyor…')
+    if (stage) finishQuestion()
+    else beginQuestion()
   }
-  $('suggest').onclick=()=>ask($('suggest').textContent)
+  const typeQuestion=()=>{
+    if (reader.blockers.has('setup')) return toast('Ses ayarları hazırlanıyor…')
+    if (stage==='writing') return finishQuestion()
+    question?.close()
+    question=null
+    beginQuestion(true)
+  }
+  $('ask').onclick=ask
+  $('type').onclick=typeQuestion
+  $('suggest').onclick=()=>beginQuestion(false,$('suggest').textContent)
   $('inquiry').onsubmit=e=>{
     e.preventDefault()
     const text=$('input').value.trim()
-    if (text) ask(text)
+    if (stage==='writing' && text) beginQuestion(false,text)
   }
   $('chapters').onclick=$('score').onclick=()=>show('contents')
   $('options').onclick=()=>show('preferences')
@@ -210,6 +216,19 @@
     if (e.target===panel && (e.clientX<left || e.clientX>right || e.clientY<top || e.clientY>bottom)) dismiss()
   }
   $('restart').onclick=()=>{reader.jump(0);dismiss()}
+  $('language').onchange=()=>{
+    settings.english=$('language').value==='en'
+    reader.word=0
+    syncSettings()
+    reader.refresh()
+  }
+  $('online').onchange=()=>{
+    offline=false
+    settings.online=$('online').checked
+    reader.word=0
+    syncSettings()
+    reader.refresh()
+  }
   for (const key of ['ambience','auto','spoken','speed']) $(key).onchange=()=>{
     settings[key]=key==='speed'?Number($(key).value):$(key).checked
     if (key==='spoken' && settings.spoken) settings.muted=false
@@ -217,7 +236,11 @@
     reader.refresh()
   }
   $('toggle').onclick=togglePlay
-  $('next').onclick=()=>{woods.unlock();reader.advance()}
+  $('next').onclick=()=>{
+    woods.unlock()
+    reader.advance()
+    if (stage) finishQuestion()
+  }
   $('sound').onclick=changeSound
   $('screen').hidden=!document.fullscreenEnabled
   $('screen').onclick=async()=>{
@@ -232,9 +255,8 @@
   function walk() {
     woods.unlock()
     if (settings.auto) {settings.auto=false;syncSettings()}
-    if (!reader.playing && !reader.finished && !hasStarted) reader.play()
+    if (!stage && !reader.playing && !reader.finished && !hasStarted) reader.play()
   }
-  let hasStarted=false
   function direction(key,down) {
     if (down) {walk();keys.add(key)}
     else keys.delete(key)
@@ -243,13 +265,11 @@
   const map={ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d',KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d'}
   document.addEventListener('keydown',e=>{
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return
-    if (panel.open) {
-      if (e.code==='KeyQ' && !$('questions').hidden && e.target.tagName!=='INPUT' && !e.repeat && !$('speak').hidden) $('speak').click()
-      return
-    }
+    if (panel.open) return
+    if (stage==='writing' && e.code!=='Escape') return
     if (e.code==='ShiftLeft'||e.code==='ShiftRight') {keys.add(e.code);return}
-    const actions={KeyR:()=>forest.camera.reset(),Space:togglePlay,KeyQ:()=>show('questions'),KeyC:()=>show('contents'),
-      KeyM:changeSound,KeyN:()=>$('next').click(),KeyF:()=>$('screen').click(),Escape:()=>show('preferences')}
+    const actions={KeyR:()=>forest.camera.reset(),Space:togglePlay,KeyQ:ask,KeyT:typeQuestion,KeyC:()=>show('contents'),
+      KeyM:changeSound,KeyN:()=>$('next').click(),KeyF:()=>$('screen').click(),Escape:()=>stage?finishQuestion():show('preferences')}
     if (!map[e.code] && !actions[e.code]) return
     e.preventDefault()
     if (e.repeat) return
@@ -265,11 +285,16 @@
     if (document.hidden) {
       reader.hold('hidden')
       clearMove()
-      if (question) dismiss()
+      if (stage) finishQuestion()
     } else reader.release('hidden')
     woods.update(document.hidden||panel.open)
   })
-  window.addEventListener('pagehide',()=>{question?.close();voice.stop()})
+  window.addEventListener('pagehide',()=>{
+    reader.hold('pagehide')
+    finishQuestion()
+    voice.disconnect()
+  })
+  window.addEventListener('pageshow',()=>reader.release('pagehide'))
   for (const button of document.querySelectorAll('[data-dir]')) {
     button.onpointerdown=e=>{
       button.setPointerCapture(e.pointerId)
@@ -322,11 +347,7 @@
     const dt=Math.min(.05,(now-last)/1000)
     last=now
     if (reader.playing) hasStarted=true
-    if (panel.open && !document.hidden) {
-      // Keep the forest visible during the initial voice check and Q&A.
-      // Input and the reading cursor remain suspended until the panel closes.
-      forest.render(dt,answering && !settings.muted)
-    } else if (!document.hidden) {
+    if (!panel.open && !document.hidden) {
       const side=Number(keys.has('d'))-Number(keys.has('a'))
       const ahead=Number(keys.has('w'))-Number(keys.has('s'))
       const jog=keys.has('ShiftLeft')||keys.has('ShiftRight')
@@ -358,9 +379,25 @@
         toast('Totoro’dan çok uzaklaşma')
         lastWarning=forest.time
       }
-      forest.render(dt,reader.active && settings.spoken && !settings.muted)
+    }
+    if (!document.hidden) {
+      const mouth=stage ? (stage==='answer'?question?.level() || 0:0) : voice.level()
+      $('caption').classList.toggle('speaking',mouth>.04)
+      forest.render(dt,{mouth,engaged:!!stage,listening:stage==='listening'})
     }
     requestAnimationFrame(animate)
+  }
+  if (/^https?:$/.test(location.protocol)) {
+    reader.hold('setup')
+    $('ask').disabled=true
+    fetch('/api/status',{signal:window.AbortSignal?.timeout?.(4000)}).then(r=>r.json()).then(status=>{
+      live=!!status.live
+      if (location.hash==='#voice') history.replaceState(null,'',location.pathname)
+    }).catch(()=>{}).finally(()=>{
+      syncSettings()
+      reader.release('setup')
+      $('ask').disabled=false
+    })
   }
   syncSettings()
   count()

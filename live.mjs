@@ -50,9 +50,11 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
     if (existsSync(config)) process.loadEnvFile(config)
     console.log('\nThe Little Prince · Live voice')
     console.log('Use an OpenAI API key from https://platform.openai.com/api-keys')
-    console.log('API charges may apply. Do not share your key in chat.')
+    console.log('Narration and answers use paid AI audio. Do not share your key in chat.')
+    console.log('Çocukların kişisel verilerini göndermeden önce OpenAI veri saklama ayarlarını kontrol et.')
+    console.log('https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance')
     const {url}=await launch(process.env)
-    console.log('Open '+url+' and allow the microphone when you choose Speak.')
+    console.log('Open '+url+' and allow the microphone when you press Q to ask a question.')
     console.log('Leave this window open while playing. Press Control-C to stop.')
     if (process.platform==='darwin') {
       // Only send the loopback URL to the macOS browser launcher.

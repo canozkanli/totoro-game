@@ -29,7 +29,7 @@ canvas {touch-action:none;cursor:grab;background:#406e50 url(art/sky.webp) cente
   radial-gradient(ellipse 65% 35% at 0 0,rgba(5,27,19,.64),transparent 87%),
   linear-gradient(to bottom,rgba(8,29,23,.37),transparent 23%,transparent 72%,rgba(6,23,17,.48) 98%)}
 header,nav,.circle,.glass,#chapters,.chapter-line,#deck,.paper#caption,.speaker,.transport,.setting,
-#inquiry,#speak,.row,.stars,.waves {display:flex;align-items:center}
+#inquiry,.row,.stars,.waves {display:flex;align-items:center}
 header {position:absolute;inset:max(24px,env(safe-area-inset-top),3.7vh) var(--gap) auto;justify-content:space-between;align-items:flex-start;pointer-events:none}
 header button, #deck button, .paper {pointer-events:auto}
 #chapters {gap:clamp(12px,1.15vw,20px);text-align:left;text-shadow:0 2px 7px #112d23;align-items:flex-start}
@@ -81,7 +81,7 @@ kbd {display:inline-grid;width:21px;height:21px;border-radius:5px;font-size:12px
 .portrait span {display:block;position:absolute;inset:0;background-image:url(art/portraits.webp);background-size:200% 100%;background-position:0 50%;border-radius:50%}
 .portrait svg {position:absolute;width:54%;height:60%;bottom:-14%;left:-19%;transform:rotate(-45deg);filter:drop-shadow(0 1px 0 #fffae6)}
 .words {flex:1;min-width:0}
-.speaker {gap:12px;font:700 clamp(19px,1.5vw,27px)/1.1 var(--face);color:var(--evergreen)}
+.speaker {gap:clamp(6px,1vw,12px);font:700 clamp(19px,1.5vw,27px)/1.1 var(--face);color:var(--evergreen)}
 .waves {height:18px;gap:3px}
 .waves i {background:#bc8b3c;display:block;width:2.5px;height:5px;border-radius:3px}
 .waves i:nth-child(2),.waves i:nth-child(4) {height:11px;animation-delay:-.23s}
@@ -112,17 +112,19 @@ dialog p {font-size:15px;line-height:1.5;margin:8px 0 16px}
 .setting input {accent-color:#24563f;width:20px;height:20px}
 .setting select, #input {background:#fffcef;border:1px solid #c2ae80;padding:8px 12px;border-radius:12px}
 .textbutton {text-decoration:underline;text-underline-offset:4px;color:#26583e;font-size:15px}
-.byline,#mode {margin-top:20px;color:#6d6048;font-size:13px;line-height:1.5}
-#mode {margin:0 0 10px;color:#427056;font-weight:600}
-#prompt {font:normal 21px/1.45 var(--face);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
-#speak {justify-content:center;padding:12px 20px;gap:10px;width:100%;border-radius:24px}
-#speak.listening {background:#a34320}
-#inquiry {margin:15px 0;gap:8px}
-#input {min-width:0;flex:1;height:46px}
-.suggestion {font-family:var(--face);font-size:17px;text-align:left;font-style:italic;border-radius:12px;background:#dac59442;color:#77441f;padding:10px 14px}
-#notice {margin-bottom:0}
-.voice-controls {display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:18px}
-.voice-controls button {font-size:14px}
+.byline {margin-top:20px;color:#6d6048;font-size:13px;line-height:1.5}
+#type {margin-left:auto;line-height:0;color:#486649;padding:3px}
+#type .icon {width:21px;height:21px;stroke-width:1.8}
+#ai {font:500 12px/1.18 system-ui,sans-serif;color:#576643}
+#ask.listening .round-mic {background:#e6ad47;color:#223a26;animation:listen 1.45s ease-out infinite}
+@keyframes listen {from {box-shadow:0 0 0 1px #fff3bd}to {box-shadow:0 0 0 15px #fff3bd00}}
+#caption.engaged #line {overflow-wrap:anywhere;max-height:24vh;overflow-y:auto}
+#caption.engaged .transport {display:none}
+#inquiry {margin:6px 0;gap:8px}
+#input {min-width:0;flex:1;height:40px}
+.suggestion {font:italic 16px/1.25 var(--face);text-align:left;border-radius:10px;background:#dac59442;color:#77441f;padding:5px 9px}
+#notice {font-size:13px;color:#645a43}
+@media (prefers-reduced-motion:reduce) {#ask.listening .round-mic {animation:none}}
 @media (hover:hover) {
   .glass:hover,.solid:hover {background-color:#387055}
   .row:hover,.close:hover,.suggestion:hover {background-color:#c5ac652b}
@@ -212,6 +214,7 @@ dialog p {font-size:15px;line-height:1.5;margin:8px 0 16px}
   .book-title {font-size:21px}
   .chapter-line {font-size:11px;margin-top:0}
   .speaker {display:none}
+  #caption.writing .speaker {display:flex}
   #line {font-size:14px;margin:0}
   .paper#caption {padding:13px 16px;min-height:72px}
   .move,#ask {font-size:11px}
@@ -219,4 +222,10 @@ dialog p {font-size:15px;line-height:1.5;margin:8px 0 16px}
 }
 @media (prefers-reduced-motion:reduce) {
   * {animation:none!important;transition:none!important}
+}
+
+@media (max-width:520px) {
+  .speaker .waves {display:none}
+  #ai {font-size:10px}
+  #caption.writing .portrait {display:none}
 }

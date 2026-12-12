@@ -8,11 +8,13 @@ Mei’yle ormanda yürü, 24 yıldızı topla ve *Küçük Prens*’i Totoro’d
 
 Node.js 22.13+ ve WebGL 2 destekli bir tarayıcı gerekir. `node server.mjs` komutunu çalıştırıp [oyunu aç](http://127.0.0.1:4173).
 
-**WASD** ile yürü, **Boşluk** ile duraklat, **Q** ile soru sor.
+**WASD** ile yürü, **Boşluk** ile duraklat. **Q**’ya bas, Totoro ellerini kulaklarına götürünce konuş. **T** ile yaz, **Esc** ile iptal et.
 
 ## Canlı ses
 
-Mac’te `Start-Live-Voice.command` dosyasını aç veya `node live.mjs` çalıştır. Kendi OpenAI API anahtarını terminale gir. API kullanımı ücretli olabilir.
+Mac’te `Start-Live-Voice.command` dosyasını aç veya `node live.mjs` çalıştır. OpenAI API anahtarını terminale gir. Anlatım ve yanıtlar aynı yapay zekâ sesini kullanır. İkisi de ücretlidir.
+
+Canlı ses kapalıyken cihazda Türkçe erkek sesi yoksa oyun yavaş İngilizceye geçer. [Çocuklar için veri koruma gereklilikleri](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance)
 
 ## Geliştirme
 

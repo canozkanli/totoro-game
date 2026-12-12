@@ -117,7 +117,7 @@ test('export starts, draws, walks, asks Totoro, resumes the story and changes ch
   })
   for(const [,id] of markup.matchAll(/\bid="([^"]+)"/g)) elements.set(id,stub())
   const ui=id=>elements.get(id)
-  let draws=0,uploads=0
+  let draws=0,uploads=0,rec
   const gl=new Proxy({
     getShaderParameter:()=>true,getProgramParameter:()=>true,
     createBuffer:()=>({}),createVertexArray:()=>({}),
@@ -128,7 +128,10 @@ test('export starts, draws, walks, asks Totoro, resumes the story and changes ch
   const listen=(event,handler)=>{listeners[event]=handler}
   const document={getElementById:ui,documentElement:stub(),createElement:stub,
     querySelectorAll:()=>[],querySelector:stub,addEventListener:listen}
-  const env={document,addEventListener:listen,Image:class {set src(url){
+  const env={document,addEventListener:listen,SpeechRecognition:class {
+    start(){rec=this}
+    abort(){this.closed=true}
+  },Image:class {set src(url){
     assert.ok(url.startsWith('data:image/webp'))
     this.onload()
   }},requestAnimationFrame:fn=>frames.push(fn),location:{protocol:'file:'},
@@ -150,10 +153,27 @@ test('export starts, draws, walks, asks Totoro, resumes the story and changes ch
   assert.equal(ui('count').textContent,1)
   assert.match(ui('toggle').title,/duraklat/)
   key('KeyQ')
-  assert.ok(ui('panel').open)
-  assert.equal(ui('panelTitle').textContent,'Totoro’ya sor')
+  assert.ok(!ui('panel').open)
+  assert.match(ui('line').textContent,/hazırlanıyor/)
+  rec.onstart()
+  assert.match(ui('line').textContent,/dinliyorum/)
+  frame(225)
+  key('KeyQ')
+  assert.ok(rec.closed)
+  rec.onstart()
+  assert.match(ui('line').textContent,/Sahra/)
+  key('KeyQ')
+  rec.onstart()
+  rec.onresult({results:[[{transcript:'Pilot neden yalnızdı?'}]]})
+  assert.match(ui('line').textContent,/motor/)
+  timers.at(-1)()
+  timers.at(-1)()
+  assert.match(ui('line').textContent,/Sahra/)
+  key('KeyT')
+  assert.equal(ui('writing').hidden,false)
+  assert.ok(!ui('panel').open)
   ui('suggest').onclick()
-  assert.match(ui('prompt').textContent,/motor/)
+  assert.match(ui('line').textContent,/motor/)
   timers.at(-1)()
   timers.at(-1)()
   assert.ok(!ui('panel').open)
@@ -164,4 +184,46 @@ test('export starts, draws, walks, asks Totoro, resumes the story and changes ch
   ui('chapterList').children[7].onclick()
   assert.equal(ui('chapter').textContent,'8. Bölüm')
   frame(226)
+})
+
+test('both paws lift to ear height and the talking mouth opens continuously',()=>{
+  const rig=characters.totoro()
+  const pose=state=>{
+    const matrices=new Map()
+    rig((mesh,m)=>{
+      assert.ok(m.every(Number.isFinite))
+      if (!matrices.has(mesh)) matrices.set(mesh,[])
+      matrices.get(mesh).push(m)
+    },{x:0,y:0,z:0,stride:0,yaw:0,phase:0},0,state)
+    return matrices
+  }
+  const rest=pose({}),raised=pose({listen:1}),a=pose({mouth:.2}),b=pose({mouth:.9})
+  const hands=[...rest.keys()].find(mesh=>rest.get(mesh).length===2 &&
+    rest.get(mesh).every(m=>m[7]>1.36 && m[7]<1.4))
+  assert.ok(hands)
+  for (const m of raised.get(hands)) {
+    assert.ok(m[7]>2.48 && Math.abs(m[3])<.75)
+    assert.ok(m[11]<.12)
+  }
+  const mouth=[...a.keys()].find(mesh=>!rest.has(mesh))
+  assert.ok(b.get(mouth)[0][5]>a.get(mouth)[0][5]*2)
+})
+
+test('question framing keeps raised ears and paws in view when approaching from behind',()=>{
+  for (const aspect of [1.7,.55]) for (const [x,z] of [[-2.6,0],[1.5,-2],[-1,-2.4],[1.9,2]]) {
+    const p={x:0,y:0,z:0},m={x,y:0,z},cam=new Camera()
+    cam.free=true
+    const initial=cam.frame(p,1/60,aspect,.74)
+    let frame=initial
+    for (let i=0;i<90;i++) frame=cam.frame(p,1/60,aspect,.74,m)
+    for (const side of [-1,1]) {
+      const delta=form.sub([x+side*1.05,2.99,z],frame.eye)
+      const dot=v=>v.reduce((sum,val,i)=>sum+val*delta[i],0)
+      assert.ok(Math.abs(dot(frame.right)*frame.lens[0]/dot(frame.forward))<1)
+      assert.ok(dot(frame.up)*frame.lens[1]/dot(frame.forward)<1)
+    }
+    assert.deepEqual(cam.move(0,1),[0,1])
+    for(let i=0;i<110;i++) frame=cam.frame(p,1/60,aspect,.74)
+    assert.ok(Math.hypot(...form.sub(initial.eye,frame.eye))<.001)
+  }
 })

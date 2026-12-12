@@ -1,15 +1,25 @@
 (() => {
   'use strict'
   const locale='tr-TR'
-  const isTurkish=voice=>/^tr(?:[-_]|$)/i.test(voice.lang)
-  function storyteller(voices) {
-    const available=voices.filter(isTurkish)
-    return available.find(v=>v.localService && v.default) ||
-      available.find(v=>v.localService) || available.find(v=>v.default) || available[0]
+  // SpeechSynthesisVoice usually has no gender field. Never send Turkish
+  // spelling to the browser default or choose an unknown voice by accident.
+  const names={
+    tr:/\b(Tolga|Ahmet|Mehmet|Murat|Emre|Kerem|Cem|Deniz erkek|Onur|Burak|Cenk|Ali|Sinan|Osman|Ismail|İsmail)\b/iu,
+    en:/\b(Daniel|Alex|Aaron|Arthur|Eddy|Oliver|Gordon|Reed|Rocko|David|Guy|Ryan|Mark|George|James|Tom|Fred|Lee|Rishi|Nathan|Jamie|Evan|Liam|Noah|Christopher|Andrew|Brian|Matthew)\b/i
   }
-
-  // Turkish voices may appear after the page loads. Keep any pending request
-  // cancellable so opening the question panel always silences the narrator.
+  function choose(voices,english) {
+    for(const lang of english?['en']:['tr','en']) {
+      const options=voices.filter(v=>{
+        if (v.lang?.split(/[-_]/)[0].toLowerCase()!==lang) return false
+        const label=[v.gender,v.name].join(' ')
+        if (/\b(female|woman|kadın)\b/iu.test(label)) return false
+        return /\b(male|man|erkek)\b/iu.test(label) || names[lang].test(label)
+      })
+      if (options.length) return options.find(v=>v.localService && /\b(Daniel|Tolga)\b/i.test(v.name)) ||
+        options.find(v=>v.localService) || options[0]
+    }
+  }
+  const now=()=>window.performance?.now()??Date.now()
   class Speaker {
     constructor(settings,unavailable=()=>{}) {
       this.settings=settings
@@ -21,29 +31,38 @@
       this.cancelWait?.()
       clearTimeout(this.timer)
       if (this.utterance) window.speechSynthesis?.cancel()
-      this.utterance=null
+      this.utterance=this.spelling=null
     }
-    read(text,word,done) {
+    // System speech is outside the Web Audio graph. Re-anchor the estimated
+    // vowel shapes at each word boundary; silence or cancellation closes the mouth.
+    level() {
+      const mark=this.spelling
+      if (!mark || this.settings.muted || !this.utterance) return 0
+      const t=(now()-mark.time)*this.utterance.rate/72
+      const ch=this.utterance.text[mark.index+Math.floor(t)]
+      if (!ch || /[\s.,;:!?…bmp]/i.test(ch)) return 0
+      const wide=/[aeıioöuüAEIİOÖUÜ]/.test(ch)
+      return (wide?.85:.28)*(.68+.32*Math.sin(Math.PI*(t%1)))
+    }
+    read(text,word,done,page,index,offset=0) {
       this.stop()
-      const {muted,spoken,speed} = this.settings
-      const token = this.token = {}
-      const length = 900 + Math.max(text.split(/\s+/).length*445,text.length*65)/speed
-      const finish = (delay=650) => {
+      const {muted,spoken,speed,english}=this.settings
+      const token=this.token={}
+      const finish=(delay=520)=>{
         if (token!==this.token) return
-        this.token=null
-        this.utterance=null
+        this.token=this.utterance=this.spelling=null
         clearTimeout(this.timer)
         this.timer=setTimeout(done,delay)
       }
-      const captions = (warn=false) => {
+      const captions=(warn=false)=>{
         if (token!==this.token) return
-        this.utterance=null
+        this.utterance=this.spelling=null
         if (warn && !this.warned) {
           this.warned=true
           this.unavailable()
         }
         clearTimeout(this.timer)
-        this.timer=setTimeout(()=>finish(0),length)
+        this.timer=setTimeout(()=>finish(0),900+Math.max(text.split(/\s+/).length*445,text.length*65)/speed)
       }
       const synth=window.speechSynthesis
       if (muted || !spoken) return captions()
@@ -51,38 +70,59 @@
       const speak=chosen=>{
         if (token!==this.token) return
         this.cancelWait?.()
-        const voice=new window.SpeechSynthesisUtterance(text)
+        const isEnglish=/^en/i.test(chosen.lang)
+        if (isEnglish && !page?.english) return captions(true)
+        const source=page?.text || text
+        const full=isEnglish?page.english:source
+        // A translated word can start at a different offset. Preserve its
+        // exact position for the next read of the same passage and language.
+        const resume=this.resume
+        const start=!isEnglish ? offset : !offset ? 0 :
+          resume?.source===source && resume.offset===offset ? resume.at :
+          full.lastIndexOf(' ',Math.floor(offset*full.length/source.length))+1
+        const voice=new window.SpeechSynthesisUtterance(full.slice(start))
         this.utterance=voice
-        voice.lang=locale
-        if (chosen) voice.voice=chosen
-        voice.rate=.91*speed
-        voice.pitch=.92
-        voice.onboundary=e=>{
-          if (this.utterance===voice && e.name==='word' && Number.isInteger(e.charIndex)) word(e.charIndex)
+        voice.lang=isEnglish?chosen.lang.replace('_','-'):locale
+        voice.voice=chosen
+        voice.rate=isEnglish?Math.min(.82,.76*speed):.89*speed
+        voice.pitch=.96
+        if (isEnglish && !english && !this.notified) {
+          this.notified=true
+          this.unavailable('Türkçe erkek sesi bulunamadı. Totoro yavaş İngilizce konuşacak.')
         }
-        voice.onend=()=>{if(this.utterance===voice) finish()}
-        voice.onerror=()=>{if(this.utterance===voice) captions(true)}
-        // Some engines accept a request without ever dispatching an event.
+        const mark=index=>{
+          if (this.utterance===voice) this.spelling={index,time:now()}
+        }
+        voice.onstart=()=>mark(0)
+        voice.onpause=()=>{if (this.utterance===voice) this.spelling=null}
+        voice.onresume=e=>mark(e.charIndex || 0)
+        voice.onboundary=e=>{
+          if (this.utterance!==voice || e.name!=='word' || !Number.isInteger(e.charIndex)) return
+          mark(e.charIndex)
+          const at=start+e.charIndex
+          const position=isEnglish?Math.floor(at*source.length/full.length):at
+          if (isEnglish) this.resume={source,at,offset:position}
+          word(position-offset)
+        }
+        voice.onend=()=>{if (this.utterance===voice) finish()}
+        voice.onerror=()=>{if (this.utterance===voice) captions(true)}
         this.timer=setTimeout(()=>{
           if (token!==this.token) return
           finish(0)
           synth.cancel()
-        },length*2+2500)
-        try { synth.speak(voice) } catch { captions(true) }
+        },4000+voice.text.length*170/voice.rate)
+        try {synth.speak(voice)} catch {captions(true)}
       }
-      const chosen=storyteller(synth.getVoices())
-      if (chosen) return speak(chosen)
       const ready=()=>{
-        const voice=storyteller(synth.getVoices())
-        if (voice) speak(voice)
+        const chosen=choose(synth.getVoices(),english)
+        if (chosen) speak(chosen)
+        return !!chosen
       }
+      if (ready()) return
       const timeout=setTimeout(()=>{
         if (token!==this.token) return
         this.cancelWait?.()
-        const voices=synth.getVoices(), voice=storyteller(voices)
-        // Engines that expose no list can still select a voice by language.
-        if (voice || !voices.length) speak(voice)
-        else captions(true)
+        if (!ready()) captions(true)
       },850)
       this.cancelWait=()=>{
         clearTimeout(timeout)

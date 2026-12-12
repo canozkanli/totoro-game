@@ -100,3 +100,21 @@ test('live setup errors convey a safe diagnostic without leaking server or API d
   const failed=await send(gameServer(env,async()=>{throw Error('unreachable')}))
   assert.deepEqual(JSON.parse(failed.body),{error:'network'})
 })
+
+test('story and answers share a gentle voice, with no input detection for narration',async()=>{
+  const sessions=[]
+  const server=gameServer(env,async(url,init)=>{
+    sessions.push(JSON.parse(init.body.get('session')))
+    return new Response('v=0')
+  })
+  for (const opts of [{},{story:true},{story:true,english:true,speed:1.25},{english:true,speed:1.25}])
+    await send(server,'/api/session','POST',JSON.stringify({...JSON.parse(body),...opts}))
+  assert.ok(sessions.every(s=>s.audio.output.voice==='cedar'))
+  assert.equal(sessions[0].audio.output.speed,sessions[1].audio.output.speed)
+  assert.match(sessions[0].instructions,/İstanbul Türkçesi/)
+  assert.match(sessions[1].instructions,/erkek sesi/)
+  assert.equal(sessions[1].audio.input.turn_detection,null)
+  assert.ok(sessions[2].audio.output.speed<=.84)
+  assert.deepEqual(sessions[2].audio.output,sessions[3].audio.output)
+  assert.match(sessions[3].instructions,/Answer in English/)
+})

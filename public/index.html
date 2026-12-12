@@ -80,8 +80,19 @@
       <article class="paper" id="caption">
         <div class="portrait" aria-hidden="true"><span></span><svg><use href="#sprig"/></svg></div>
         <div class="words">
-          <div class="speaker"><b id="speaker">Totoro</b><span class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
+          <div class="speaker"><b id="speaker">Totoro</b><small id="ai" hidden>Yapay zekâ sesi</small><span class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <button id="type" title="Sorunu yaz (T)" aria-label="Sorunu yaz (T)">
+              <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"/></svg>
+            </button>
+          </div>
           <p id="line" aria-live="polite"></p>
+          <div id="writing" hidden>
+            <form id="inquiry">
+              <input id="input" type="text" autocomplete="off" maxlength="260" aria-label="Sorun" placeholder="Sorunu yaz…" required>
+              <button type="submit" class="circle solid" aria-label="Soruyu gönder"><svg class="icon"><use href="#send"/></svg></button>
+            </form>
+            <button class="suggestion" id="suggest"></button>
+          </div>
         </div>
         <div class="transport">
           <button class="circle solid" id="toggle" title="Masalı başlat (Boşluk)" aria-label="Masalı başlat"><svg class="icon"><use href="#play"/></svg></button>
@@ -90,7 +101,7 @@
       </article>
       <button id="ask" title="Totoro’ya soru sor (Q)" aria-label="Totoro’ya soru sor">
         <span class="round-mic"><svg class="icon"><use href="#mic"/></svg></span>
-        <span>Totoro’ya sor <kbd>Q</kbd></span>
+        <span><span id="askLabel">Totoro’ya sor</span> <kbd>Q</kbd></span>
       </button>
     </section>
 
@@ -103,30 +114,19 @@
         <div class="byline">Antoine de Saint-Exupéry’nin eserinden uyarlanmıştır.</div>
       </div>
       <div id="preferences" hidden>
-        <label class="setting">Türkçe sesli anlatım <input type="checkbox" id="spoken" checked></label>
+        <label class="setting">Totoro’nun sesi <input type="checkbox" id="spoken" checked></label>
+        <label class="setting" id="liveOption" hidden>Canlı yapay zekâ sesi <input type="checkbox" id="online"></label>
+        <label class="setting">Konuşma dili <select id="language"><option value="tr">Türkçe</option><option value="en">Yavaş İngilizce</option></select></label>
         <label class="setting">Orman sesleri <input type="checkbox" id="ambience" checked></label>
         <label class="setting">Otomatik yürüyüş <input type="checkbox" id="auto"></label>
         <label class="setting">Anlatım hızı <select id="speed"><option value="0.8">Yavaş</option><option value="1" selected>Normal</option><option value="1.25">Hızlı</option></select></label>
         <div class="guide"><div aria-hidden="true"></div><h3>Mei’yle yürüyüş</h3></div>
         <p>Yürümek için <strong>W A S D</strong> veya yön tuşlarını kullan. İstersen patikaya da dokunabilirsin. Koşmak için <strong>Shift</strong> tuşunu basılı tut. Totoro’dan çok uzaklaşma.</p>
         <p>Kamerayı çevirmek için sürükle, yakınlaştırmak için fare tekerleğini kullan. Yeniden patikaya bakmak için <strong>R</strong> tuşuna bas veya ekrana iki kez dokun.</p>
-        <p><strong>Boşluk</strong> ile masalı başlatıp duraklatabilirsin. <strong>N</strong> sonraki pasaja geçer, <strong>C</strong> bölümleri açar. Totoro’ya soru sormak için <strong>Q</strong>, pencereyi kapatmak için <strong>Esc</strong> tuşuna bas.</p>
+        <p><strong>Boşluk</strong> ile masalı başlatıp duraklatabilirsin. <strong>N</strong> sonraki pasaja geçer, <strong>C</strong> bölümleri açar. <strong>Q</strong> ile sor, Totoro ellerini kulaklarına götürünce konuş. <strong>T</strong> ile yaz, <strong>Esc</strong> ile iptal et.</p>
+        <p id="notice"></p>
+        <p>Uygun Türkçe erkek sesi yoksa cihaz yavaş İngilizceye geçer. Masalın altyazısı Türkçe kalır.</p>
         <button class="textbutton" id="restart">Masalı baştan dinle</button>
-      </div>
-      <div id="questions" hidden>
-        <div id="mode"></div>
-        <p id="prompt" role="status"></p>
-        <button id="speak" class="solid"><svg class="icon"><use href="#mic"/></svg><span>Konuş</span></button>
-        <form id="inquiry">
-          <input id="input" type="text" autocomplete="off" maxlength="260" aria-label="Sorun" placeholder="Sorunu yaz…" required>
-          <button type="submit" class="circle solid" aria-label="Soruyu gönder"><svg class="icon"><use href="#send"/></svg></button>
-        </form>
-        <button class="suggestion" id="suggest"></button>
-        <div class="voice-controls" id="voiceControls" hidden>
-          <button class="textbutton" id="checkVoice">Bağlantıyı denetle</button>
-          <button class="textbutton" id="changeMode">Hazır yanıtları kullan</button>
-        </div>
-        <p id="notice" class="byline"></p>
       </div>
     </dialog>
     <noscript>Totoro’yla yürümek için JavaScript’i etkinleştir.</noscript>

@@ -16,6 +16,7 @@
       this.tilt=0
       this.free=false
       this.height=null
+      this.pullback=this.pan=0
     }
     reset() {
       this.zoom=this.tilt=0
@@ -30,16 +31,29 @@
       const s=sin(this.yaw),c=cos(this.yaw)
       return [strafe*c+ahead*s,ahead*c-strafe*s]
     }
-    frame(p,dt,aspect,safe) {
+    frame(p,dt,aspect,safe,companion) {
       if (!this.free) this.yaw=turn(this.yaw,tangent(p.z),3.35,dt)
       const narrow=clamp((1.25-aspect)/.8,0,1)
       const focal=1.79-.27*narrow
       const extra=clamp(.765-safe,0,.29)
-      const distance=3.68+1.82*narrow+extra*5+this.zoom
-      const offset=.54+.17*narrow
+      const base=3.68+1.82*narrow+extra*5+this.zoom
+      const shoulder=.54+.17*narrow
       const height=1.59+.27*narrow
       const pitch=.135+this.tilt+extra*.65
       const s=sin(this.yaw),c=cos(this.yaw)
+      // When a question catches Totoro beside or behind the camera, keep
+      // his raised paws in frame without rotating WASD or changing user zoom.
+      let pan=0,pull=0
+      if (companion) {
+        const dx=companion.x-p.x,dz=companion.z-p.z
+        const depth=dx*s+dz*c,side=dx*c-dz*s
+        const fit=offset=>(Math.abs(side-offset)+1.18)*focal/aspect
+        if (fit(shoulder)>base+depth) pan=side*.5-shoulder
+        pull=Math.max(4.8,fit(shoulder+pan))-base-depth
+      }
+      this.pullback=approach(this.pullback,Math.max(0,pull),6,dt)
+      this.pan=approach(this.pan,pan,6,dt)
+      const offset=shoulder+this.pan,distance=base+this.pullback
       this.height=approach(this.height??p.y,p.y,10,dt)
       // Raise the view when orbiting beyond the rails or into a bank.
       const x=p.x+offset*c-distance*s,z=p.z-offset*s-distance*c
@@ -113,6 +127,7 @@
       this.sections=new Map()
       this.time=0
       this.dusk=this.night=0
+      this.listen=this.mouth=this.attention=0
       this.sparks=[]
     }
     switchTo(name) {
@@ -122,17 +137,24 @@
         this.dusk=Number(name==='valley')
       }
     }
-    paint(renderer,dt,aspect,safe,talking=false) {
+    paint(renderer,dt,aspect,safe,state={}) {
       this.time+=dt
       const {child,totoro,stars,utils}=this.trail
-      const view=this.camera.frame(child,dt,aspect,safe)
+      const view=this.camera.frame(child,dt,aspect,safe,state.engaged?totoro:null)
       view.lens[2]=this.dusk=approach(this.dusk,Number(this.mood==='valley'),1.35,dt)
       view.lens[3]=this.night=approach(this.night,Number(this.mood==='lake'),1.35,dt)
       renderer.begin({...view,clock:this.time,mei:point(child),totoro:point(totoro)})
       const draw=(mesh,matrix=I)=>renderer.draw(mesh,matrix)
       draw(this.sky)
-      this.mei(draw,child,this.time,talking)
-      this.totoro(draw,totoro,this.time,talking)
+      const target=clamp(state.mouth || 0,0,1)
+      this.listen=approach(this.listen,Number(!!state.listening),7,dt)
+      this.mouth=approach(this.mouth,target,target>this.mouth?32:21,dt)
+      this.attention=approach(this.attention,Number(!!state.engaged),6,dt)
+      const toward=Math.atan2(view.eye[0]-totoro.x,view.eye[2]-totoro.z)
+      // Rotate only the displayed pose. Walking and collision stay independent.
+      const yaw=this.facing=turn(this.facing??totoro.yaw,state.engaged?toward:totoro.yaw,9,dt)
+      this.mei(draw,child,this.time,this.attention>.45)
+      this.totoro(draw,{...totoro,yaw},this.time,{listen:this.listen,mouth:this.mouth})
       const index=Math.round(child.z/16)
       for(const [i,mesh] of this.sections) if (Math.abs(i-index)>3) {
         renderer.dispose(mesh)
@@ -284,7 +306,7 @@
       const r=this.canvas.getBoundingClientRect()
       return this.camera.pick((x-r.left)*2/r.width-1,1-(y-r.top)*2/r.height)
     }
-    render(dt,talking) {
+    render(dt,state) {
       if(!this.renderer) return
       const c=this.canvas
       const {width:w,height:h}=c.getBoundingClientRect()
@@ -292,7 +314,7 @@
       const ratio=Math.min(devicePixelRatio||1,1.6,Math.sqrt(2600000/(w*h)))
       const width=Math.round(w*ratio),height=Math.round(h*ratio)
       if(c.width!==width||c.height!==height) {c.width=width;c.height=height}
-      this.paint(this.renderer,dt,w/h,this.deck.getBoundingClientRect().top/h,talking)
+      this.paint(this.renderer,dt,w/h,this.deck.getBoundingClientRect().top/h,state)
     }
   }
   if(node) module.exports={Scene,Camera,WebGLStage,Forest}

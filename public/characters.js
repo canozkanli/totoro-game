@@ -2,7 +2,7 @@
 // its own joint in local space. No camera-facing images are used for actors.
 (() => {
   'use strict'
-  const {Mesh,pose,compose,TAU}=typeof require==='function'?require('./mesh.js'):window.Form
+  const {Mesh,pose,compose,TAU,sub,unit,cross}=typeof require==='function'?require('./mesh.js'):window.Form
   const {sin,cos,PI}=Math
   const sides=[-1,1],ink=0x33231f,white=0xfff8e9
   const skin=0xffcf9c,hair=0x6b3020,red=0xe92946,yellow=0xffba25,fur=0x89857c
@@ -217,7 +217,11 @@
         return [x,2.183+.025*sin(t*PI),front(x,2.19)+.012]
       }),.008)
     })
-    const mouth=part(m=>m.oval([0,2.006,.604],[.074,.036,.015],0x542e29,14,11))
+    const mouth=part(m=>{
+      m.oval([0,0,0],[.119,.076,.025],0x492223,22,11)
+      m.oval([0,-.035,.013],[.079,.031,.013],0xc76455,18,11)
+      m.oval([0,.043,.014],[.086,.02,.011],0xfff4cc,18,11)
+    })
     const tail=part(m=>{
       m.oval([0,.11,-.235],[.309,.249,.429],0x80796e,22)
       for(let i=-3;i<=3;i++) {
@@ -230,24 +234,52 @@
       m.oval([0,.14,.022],[.236,.151,.315],fur,18)
       for(const d of [-1,0,1]) m.tube([[d*.085,.094,.257],[d*.093,.058,.353]],[.034,.002],ink)
     })
-    const arms=sides.map(s=>part(m=>{
-      m.tube([[s*.6,1.751,.145],[s*.74,1.603,.319],[s*.746,1.446,.524],[s*.587,1.374,.746],
-        [s*.435,1.378,.883],[s*.354,1.37,.92]],[.121,.17,.187,.168,.127,.066],fur,19)
-      m.oval([s*.394,1.38,.892],[.126,.113,.128],fur,16)
-      for (const d of [-1,0,1]) m.tube([[s*.39,1.381+d*.048,.969],[s*.29,1.36+d*.049,1.034]],[.021,.004],0x513f34)
-    }))
+    // The limbs are built once along +Y. Position each between its two
+    // joints so both paws can reach the ears without stretching the body.
+    const arm=part(m=>m.tube([[0,0,0],[0,.37,0],[0,.78,0],[0,1,0]],
+      [.133,.174,.185,.177],fur,18))
+    const forearm=part(m=>m.tube([[0,0,0],[0,.4,0],[0,.77,0],[0,1,0]],
+      [.177,.172,.146,.124],fur,18))
+    const elbow=part(m=>m.oval([0,0,0],[.181,.181,.181],fur,18))
+    const hand=part(m=>{
+      m.oval([0,0,0],[.134,.146,.129],fur,18)
+      for(const d of [-1,0,1]) {
+        m.oval([d*.057,.091,.014],[.046,.084,.077],fur,12)
+        m.tube([[d*.057,.127,.059],[d*.061,.183,.057],[d*.059,.209,.037]],
+          [.024,.014,.003],ink,8)
+      }
+    })
+    const link=(a,b)=>{
+      const y=sub(b,a),x=unit(cross(y,[0,0,1])),z=unit(cross(x,y))
+      return [x[0],y[0],z[0],a[0],x[1],y[1],z[1],a[1],x[2],y[2],z[2],a[2]]
+    }
     const flowers=basket()
-    return (draw,p,time,talking)=>{
+    return (draw,p,time,state={})=>{
+      const lift=state.listen || 0,arc=sin(PI*lift),open=state.mouth || 0
       const w=p.stride,f=p.phase
       const root=pose(p.x,p.y,p.z,p.yaw)
-      const sway=compose(root,pose(0,.009*sin(time*1.9)+.057*Math.abs(cos(f))*w,0,.028*w*sin(f),.008*sin(time),.036*sin(f)*w))
+      const sway=compose(root,pose(0,.009*sin(time*1.9)+.057*Math.abs(cos(f))*w,0,.028*w*sin(f),.008*sin(time)+.052*lift,.036*sin(f)*w+.035*lift))
       draw(torso,sway)
       draw(time%4.9>4.71?blink:eyes,sway)
-      if (talking && sin(time*15)>-.1) draw(mouth,sway)
+      if (open>.038) {
+        const jaw=pose(0,2.01-.019*open,.616)
+        jaw[0]=.69+.31*open
+        jaw[5]=.12+.94*open
+        draw(mouth,compose(sway,jaw))
+      }
       draw(tail,compose(sway,pose(0,.43,-.55,.317*sin(time*2.3),.24)))
-      draw(flowers,compose(sway,pose(0,1.029,.986,0,.037*cos(f)*w,.016*sin(time*1.62))))
+      // Gently set the basket down before raising the paws.
+      const down=Math.min(1,lift*1.65)
+      draw(flowers,compose(root,pose(0,1.029-.818*down+.055*w*Math.abs(cos(f)),.986+.16*down,
+        0,.037*cos(f)*w,.016*sin(time*1.62)*(1-down))))
       sides.forEach((s,i)=>{
-        draw(arms[i],sway)
+        const shoulder=[s*.6,1.751,.145]
+        const joint=[s*(.746+.189*lift+.12*arc),1.45+.62*lift,.516-.555*lift+.13*arc]
+        const palm=[s*(.395+.135*lift+.45*arc),1.38+1.19*lift-.14*arc,.891-.96*lift+.18*arc]
+        draw(arm,compose(sway,link(shoulder,joint)))
+        draw(elbow,compose(sway,pose(...joint)))
+        draw(forearm,compose(sway,link(joint,palm)))
+        draw(hand,compose(sway,pose(...palm,0,.57*(1-lift),s*(1.55-1.22*lift))))
         draw(paw,compose(root,pose(s*.377,.009+.118*w*Math.max(0,s*sin(f)),s*.26*cos(f)*w,0,.14*w*s*sin(f))))
       })
     }

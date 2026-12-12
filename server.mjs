@@ -13,37 +13,44 @@ const endpoint = 'https://api.openai.com/v1/realtime/calls'
 export const primary = 'gpt-4o-mini-realtime'
 export const fallback = 'gpt-realtime-2.1-mini'
 
-function sessionFor(model, page) {
+function sessionFor(model, page, options) {
   const {chapter} = book.pages[page]
   const heard = book.pages.slice(Math.max(0, page - 4), page + 1).map(p => p.text).join(' ')
+  const {story=false,english=false,speed=1}=options
+  const voice=english?
+    'Speak in slow, simple English. Use a warm, gentle male storytelling voice, with short pauses for small children.':
+    'Yumuşak, sevimli ve tok bir erkek sesiyle, küçük bir çocuğa masal anlatır gibi yavaş konuş. Doğal İstanbul Türkçesi kullan. İngilizce aksan kullanma. Türkçedeki ı, i, ö, ü, ç, ş ve yumuşak g seslerine dikkat et. Mei adını Mey diye söyle.'
   return {
     type:'realtime', model,
-    instructions: [
+    instructions: story?voice:[
+      voice,
       'Sen Mei ile ormanda yürüyen, masal anlatan sevecen orman ruhu Totoro’sun.',
-      'Küçük Prens hakkındaki soruyu sıcak, doğal bir sesle Türkçe yanıtla. Bir veya iki kısa cümle kur, 42 kelimeyi geçme.',
+      english?'Answer in English about The Little Prince in one or two short sentences. Use at most 32 words.':
+      'Küçük Prens hakkındaki soruyu sıcak, doğal bir sesle Türkçe yanıtla. Bir veya iki kısa cümle kur, 32 kelimeyi geçme.',
       'Kendi sözcüklerini kullan. Özellikle sorulmadıkça ileride olacakları anlatma. Öyküyü sürdürme.',
+      'Küçük bir çocukla konuşuyorsun. Kişisel bilgi isteme veya tekrarlama. Korkutucu ayrıntılara girme.',
       'Konu farklıysa nazikçe masala dön. Soruyu anlamadıysan tekrar etmesini iste.',
       'Mei anlatımı şu bölümde durdurdu. Bölüm ' + (chapter + 1) + ', ' + book.chapters[chapter].title + '.',
       'Son dinlediği kısım şöyleydi. ' + heard
     ].join(' '),
     output_modalities:['audio'],
     audio:{
-      input:{turn_detection:{type:'server_vad', silence_duration_ms:1050, prefix_padding_ms:350,
+      input:{turn_detection:story?null:{type:'server_vad', silence_duration_ms:1050, prefix_padding_ms:350,
         create_response:true, interrupt_response:false}},
-      output:{voice:'ash'}
+      output:{voice:'cedar',speed:english?Math.min(.84,.8*speed):.9*speed}
     }
   }
 }
 
 // A retry is only appropriate on a model availability error. Never retry a rate limit or a bad key.
-async function exchange(offer, page, env, request, signal) {
+async function exchange(offer, page, env, request, signal, options) {
   const model = env.REALTIME_MODEL || primary
   const next = env.REALTIME_FALLBACK_MODEL || fallback
   const models = next === 'none' || model === next ? [model] : [model, next]
   for (const id of models) {
     const form = new FormData()
     form.set('sdp',offer)
-    form.set('session', JSON.stringify(sessionFor(id,page)))
+    form.set('session', JSON.stringify(sessionFor(id,page,options)))
     const result = await request(endpoint, {
       method:'POST', headers:{Authorization:'Bearer ' + env.OPENAI_API_KEY, Accept:'application/sdp'},
       body:form, redirect:'error', signal
@@ -106,7 +113,10 @@ export function gameServer(env = process.env, request = fetch) {
       res.on('close',()=>control.abort())
       try {
         const result = await exchange(data.sdp,data.page,env,request,
-          AbortSignal.any([control.signal,AbortSignal.timeout(23000)]))
+          AbortSignal.any([control.signal,AbortSignal.timeout(23000)]),{
+            story:data.story===true,english:data.english===true,
+            speed:[.8,1,1.25].includes(data.speed)?data.speed:1
+          })
         return json(result.error?502:200,result)
       } catch { return json(502,{error:'network'}) }
       finally { active-- }

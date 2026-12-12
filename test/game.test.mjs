@@ -208,7 +208,9 @@ function fakeRealtime(h, result={model:'gpt-4o-mini-realtime',sdp:'v=0'}) {
   }
   h.context.fetch=async(url,options)=>{
     assert.equal(url,'/api/session')
-    assert.deepEqual(JSON.parse(options.body),{sdp:'v=0',page:0})
+    state.body=JSON.parse(options.body)
+    assert.equal(state.body.sdp,'v=0')
+    assert.ok(Number.isInteger(state.body.page))
     return Response.json(result,{status:result.error?502:200})
   }
   return state
@@ -251,4 +253,117 @@ test('rejected API key is reported privately and never shown as connected',async
   assert.equal(h.events.at(-1)[0],'failed')
   assert.match(h.events.at(-1)[1],/API anahtarını kabul etmedi/)
   assert.ok(!h.events.includes('completed'))
+})
+
+test('a muted input track cannot signal listening, even on an open channel',async()=>{
+  const h=voiceHarness(),state=fakeRealtime(h)
+  state.track.muted=true
+  await h.q.start(true)
+  state.channel.onopen()
+  assert.equal(h.events.at(-1)[0],'connecting')
+  state.track.muted=false
+  state.track.onunmute()
+  assert.equal(h.events.at(-1)[0],'listening')
+  h.q.event({type:'input_audio_buffer.speech_stopped'})
+  assert.ok(state.track.stopped)
+  h.q.close()
+})
+
+test('jaw strength follows remote samples, including silence between words and muting',()=>{
+  const {q}=voiceHarness()
+  let amplitude=0
+  q.remote={paused:false}
+  q.context={state:'running',createMediaStreamSource:()=>({connect(){}}),
+    createAnalyser:()=>({getFloatTimeDomainData:data=>data.fill(amplitude)})}
+  q.analyse({})
+  assert.equal(q.level(),0)
+  amplitude=.025
+  const soft=q.level()
+  amplitude=.18
+  assert.ok(soft>0 && q.level()>soft)
+  amplitude=.001
+  assert.equal(q.level(),0)
+  amplitude=.2
+  q.settings.muted=true
+  assert.equal(q.level(),0)
+})
+
+test('live narration reuses a receive-only session, freezes for a question and drains before advancing',async()=>{
+  const h=voiceHarness(),state=fakeRealtime(h)
+  const calls=[],woods={context:{
+    createMediaStreamSource(){},audioWorklet:{async addModule(path){assert.equal(path,'/story-player.js')}}
+  }}
+  h.context.window.AudioWorkletNode=class {
+    port={postMessage:value=>calls.push(value)}
+    disconnect(){}
+  }
+  const voice=new h.context.window.Narrator({spoken:true,speed:1},woods,()=>true,assert.fail)
+  const reader=new Reader(pages,voice,()=>{})
+  reader.play()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(state.micRequests,0)
+  assert.equal(state.body.story,true)
+  assert.equal(state.direction,'recvonly')
+  state.channel.onopen()
+  const sent=state.channel.sent
+  assert.equal(sent.length,1)
+  assert.equal(sent[0].response.input[0].content[0].text,pages[0].text)
+  assert.equal(sent[0].response.conversation,'none')
+  assert.match(sent[0].response.instructions,/İstanbul Türkçesi/)
+  const session=voice.session
+  reader.hold('question')
+  assert.equal(calls.at(-1),'pause')
+  session.event({type:'output_audio_buffer.stopped'})
+  assert.equal(reader.index,0)
+  session.event({type:'response.done',response:{status:'completed'}})
+  h.issued.at(-1).fn()
+  assert.equal(calls.at(-1),'end')
+  assert.equal(reader.index,0)
+  reader.release('question')
+  assert.equal(calls.at(-1),'resume')
+  assert.equal(sent.length,1)
+  session.player.port.onmessage({data:'played'})
+  assert.equal(reader.index,1)
+  assert.equal(sent.length,2)
+  assert.equal(sent[1].response.input[0].content[0].text,pages[1].text)
+  assert.equal(voice.session,session)
+  reader.pause()
+  reader.play()
+  assert.equal(sent.length,2)
+  reader.interrupt()
+  assert.equal(state.closed,true)
+  session.player.port.onmessage({data:'played'})
+  assert.equal(reader.index,1)
+})
+
+test('the audio worklet silences during Q and replays each remaining sample exactly once',()=>{
+  let Processor
+  const signals=[]
+  const env={AudioWorkletProcessor:class {port={postMessage:event=>signals.push(event)}},
+    sampleRate:48000,registerProcessor:(name,C)=>{Processor=C}}
+  runInNewContext(readFileSync(new URL('../public/story-player.js',import.meta.url),'utf8'),env)
+  const p=new Processor()
+  const control=data=>p.port.onmessage({data})
+  const render=(values=[])=>{
+    const out=new Float32Array(4)
+    p.process([[new Float32Array(values)]],[[out]])
+    return [...out]
+  }
+  const silence=[0,0,0,0]
+  assert.deepEqual(render([1,2,3,4]),[1,2,3,4])
+  control('pause')
+  assert.deepEqual(render([5,6,7,8]),silence)
+  assert.deepEqual(render([9,10,11,12]),silence)
+  control('resume')
+  assert.deepEqual(render([13,14,15,16]),[5,6,7,8])
+  control('pause')
+  control('end')
+  assert.deepEqual(render(),silence)
+  control('resume')
+  assert.deepEqual(render(),[9,10,11,12])
+  assert.equal(signals.length,0)
+  assert.deepEqual(render(),[13,14,15,16])
+  assert.deepEqual(signals,['played'])
+  assert.equal(p.buffer,null)
+  assert.deepEqual(render([1,1,1,1]),[1,1,1,1])
 })
