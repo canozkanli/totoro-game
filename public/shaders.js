@@ -30,8 +30,9 @@ void main(){
   }
   if(kind>=4 && kind<=8) {
     float lift=kind==8 ? uv.y : 1.-uv.y;
-    float wind=sin(1.75*clock+world.x*.72+world.z*.48)+.38*sin(2.65*clock+world.z*1.58);
-    world.x+=wind*lift*(kind<6?.066:.027);
+    float wind=sin(1.65*clock+world.x*.68+world.z*.45)+.35*sin(2.55*clock+world.z*1.48);
+    world.x+=wind*lift*(kind<6?.064:.026);
+    world.z+=.35*cos(1.4*clock+world.x*.52)*lift*(kind<6?.042:.016);
   }
   if(kind==13) {
     float size=length(transform(vec4(normal,0.)));
@@ -71,11 +72,11 @@ vec3 tex(vec2 st,vec2 quadrant) {
 }
 float shade(vec2 p){
   float v=noise(.67*p)+.42*noise(2.75*p)+.25*noise(6.81*p);
-  return smoothstep(.62,.69,v)+.27*smoothstep(.88,.94,v);
+  return smoothstep(.60,.71,v)+.27*smoothstep(.86,.95,v);
 }
 float shadow(vec2 p,vec2 s) {
-  float root=1.-smoothstep(.5,1.1,length(p/s));
-  float castShadow=1.-smoothstep(.61,1.,length((p-.44*s)/(s*1.38)));
+  float root=1.-smoothstep(.48,1.12,length(p/s));
+  float castShadow=1.-smoothstep(.59,1.02,length((p-.44*s)/(s*1.38)));
   return .32*root+.31*castShadow;
 }
 vec3 grade(vec3 col,float dusk,float night) {
@@ -102,7 +103,20 @@ void main(){
   float dist=length(eye-world);
   if(kind==13){
     float b=max(0.,1.-length(uv));
-    pixel=vec4(paint,b*b*(1.-smoothstep(5.,17.,dist)));
+    float fade=1.-smoothstep(6.,24.,dist);
+    pixel=vec4(paint,b*b*fade);
+    return;
+  }
+  // Volumetric soft golden headlight cones for Catbus (additive glow pass).
+  if(kind==16){
+    vec3 n=normalize(N);
+    vec3 viewer=(eye-world)/max(.001,dist);
+    float edge=pow(abs(dot(n,viewer)),1.35);
+    float along=pow(sat(1.-uv.y),1.45)*smoothstep(0.,.09,uv.y);
+    float dust=.86+.14*noise(world.xz*1.7+vec2(clock*.55,-clock*.35));
+    float boost=.42+.28*dusk+.48*night;
+    float alpha=sat(edge*along*dust*boost*(1.-smoothstep(26.,58.,dist)));
+    pixel=vec4(paint,alpha);
     return;
   }
   // Clear a corridor between Mei and the lens when orbiting through foliage.
@@ -114,7 +128,7 @@ void main(){
   }
   // During an orbit, cut a soft window through any part of Totoro that
   // is directly between the camera and Mei. Keep the rest of his silhouette.
-  if((kind==10 || kind==11) && distance(world.xz,totoro.xz)<distance(world.xz,mei.xz)){
+  if((kind==10 || kind==11) && distance(world.xz,totoro.xz)<distance(world.xz,mei.xz) && distance(world.xz,totoro.xz)<2.2){
     vec3 ray=mei+vec3(0.,.63,0.)-eye;
     float k=dot(world-eye,ray)/max(dot(ray,ray),.01);
     if(k<.92) {
@@ -152,29 +166,34 @@ void main(){
   } else if(kind>=4 && kind<=7) {
     vec2 cell=vec2((kind==5||kind==7)?.5:0.,kind>5?.5:0.);
     vec4 frond=texture(leaves,cell+.005+uv*.49);
-    if(frond.a<.54 || dist<.87) discard;
+    if(frond.a<.52 || dist<.87) discard;
     c*=frond.rgb;
     if(kind<6) c*=vec3(.86,.95,.99)*(.88+.27*noise(xz*.41));
   } else if(kind==9) {
-    vec2 s=xz*vec2(.73,3.76);
-    float ripple=noise(s+vec2(clock*.34,clock*.51))+.38*noise(s*2.-clock*.64);
-    c=mix(vec3(.05,.39,.43),vec3(.43,.845,.83),ripple*.68);
-    c+=smoothstep(1.1,1.14,ripple)*.46;
-    c+=vec3(.14,.13,.13)*(1.-abs(viewer.y));
+    vec2 s=xz*vec2(.72,3.4);
+    float ripple=noise(s+vec2(clock*.32,clock*.48))+.42*noise(s*2.1-vec2(clock*.22,clock*.62));
+    float calm=noise(xz*.35+vec2(clock*.11,clock*.18));
+    c=mix(vec3(.06,.41,.46),vec3(.45,.86,.85),ripple*.62+.12*calm);
+    c+=smoothstep(1.08,1.16,ripple)*.44;
+    float fresnel=pow(1.-abs(viewer.y),1.7);
+    c=mix(c,vec3(.72,.92,.95),fresnel*.36);
+    c+=vec3(.18,.16,.12)*smoothstep(.92,1.18,ripple)*fresnel;
   } else if(kind==15) {
     c*=.78+.36*tex(vec2(uv.y,uv.x)*vec2(.22,1.67),vec2(0,0));
     c*=.72+.27*smoothstep(.0,.035,min(uv.y,1.-uv.y));
   } else if(kind==10) {
-    float bright=.58+.28*smoothstep(-.28,-.15,diffuse)+.17*smoothstep(.34,.41,diffuse);
-    c=paint*bright+vec3(.034,.029,.041);
-    c+=vec3(.081,.05,.008)*smoothstep(.65,.91,diffuse);
-    c+=vec3(.085,.092,.066)*(1.-smoothstep(.12,.35,facing));
-    c=mix(c*vec3(.54,.49,.45),c,smoothstep(.025,.136,facing));
+    // Smooth Studio Ghibli painterly cel-shading with soft atmospheric bounce and rim.
+    float bright=.59+.26*smoothstep(-.34,-.08,diffuse)+.17*smoothstep(.28,.46,diffuse);
+    vec3 skyFill=vec3(.032,.042,.062)*(1.-smoothstep(-.2,.5,diffuse));
+    c=paint*bright+vec3(.028,.024,.032)+skyFill;
+    c+=vec3(.085,.058,.014)*smoothstep(.58,.92,diffuse);
+    c+=vec3(.095,.102,.075)*(1.-smoothstep(.10,.38,facing));
+    c=mix(c*vec3(.56,.50,.46),c,smoothstep(.02,.145,facing));
   } else if(kind==12){
-    c*=.93+diffuse*.23;
-    glow=.91;
+    c*=.96+diffuse*.18;
+    glow=.94;
   } else if(kind!=11) {
-    c*=.79+.18*diffuse+.135*smoothstep(.28,.35,diffuse);
+    c*=.80+.18*diffuse+.13*smoothstep(.24,.38,diffuse);
   }
   if((kind<=1 || kind==15) && dist<14.) {
     float contact=shadow(xz-mei.xz,vec2(.315,.193))*(1.-smoothstep(.04,.43,abs(world.y-mei.y)));
@@ -184,12 +203,12 @@ void main(){
   float hero=(kind==10||kind==11)?1.:0.;
   c=mix(grade(c,dusk,night),c,glow+.38*hero*night);
   vec3 haze=grade(vec3(.682,.856,.844),dusk,night);
-  float fog=1.-exp(-.00119*pow(max(0.,dist-3.8),2.));
-  c=mix(c,haze,fog*.98);
+  float fog=1.-exp(-.00112*pow(max(0.,dist-4.0),2.));
+  c=mix(c,haze,fog*.96);
   // Sunbeams catching the haze between branches.
   float band=world.x+world.y*.51+world.z*.023;
   float shafts=pow(.5+.5*sin(band*1.73+.05*clock),14.)+.27*pow(.5+.5*sin(band*4.6-.08*clock),4.);
-  c+=vec3(1.,.89,.48)*.085*shafts*sat(dist*.14)*(1.-night)*(1.-hero);
+  c+=vec3(1.,.89,.48)*.092*shafts*sat(dist*.14)*(1.-night)*(1.-hero);
   pixel=vec4(c,1.);
 }`
   const api={vertex,fragment}

@@ -193,6 +193,67 @@
     chime() {
       for (const [i,f] of [659.25,987.77,1318.51].entries()) this.tone(f,f,i*.092,.75,.105)
     }
+    // Distant Catbus sound: soft passing purr-rumble, airy whoosh and gentle feline call.
+    catbus(pan=0) {
+      if (!this.context || !this.bus || this.settings.muted || !this.settings.ambience) return
+      const ctx=this.context,start=ctx.currentTime+.05,dur=5.6
+      const dest=ctx.createStereoPanner?ctx.createStereoPanner():null
+      if (dest) {
+        dest.pan.setValueAtTime(Math.max(-1,Math.min(1,pan)),start)
+        dest.pan.linearRampToValueAtTime(Math.max(-1,Math.min(1,-pan)),start+dur)
+        dest.connect(this.bus)
+      }
+      const out=dest || this.bus
+      // Soft distant purr-rumble (low triangle modulated at ~23 Hz).
+      const purr=ctx.createOscillator(),purrLfo=ctx.createOscillator(),purrDepth=ctx.createGain()
+      const purrFilter=ctx.createBiquadFilter(),purrGain=ctx.createGain()
+      purr.type='triangle'
+      purr.frequency.setValueAtTime(72,start)
+      purr.frequency.linearRampToValueAtTime(92,start+dur*.45)
+      purr.frequency.linearRampToValueAtTime(64,start+dur)
+      purrLfo.frequency.value=23
+      purrDepth.gain.value=.032
+      purrFilter.type='lowpass'
+      purrFilter.frequency.value=220
+      purrGain.gain.setValueAtTime(.0001,start)
+      purrGain.gain.linearRampToValueAtTime(.065,start+dur*.42)
+      purrGain.gain.exponentialRampToValueAtTime(.0001,start+dur)
+      purrLfo.connect(purrDepth).connect(purrGain.gain)
+      purr.connect(purrFilter).connect(purrGain).connect(out)
+      purr.start(start);purrLfo.start(start)
+      purr.stop(start+dur);purrLfo.stop(start+dur)
+      // Gentle distant airy whoosh as Catbus bounds over the treetops.
+      const buf=ctx.createBuffer(1,Math.floor(ctx.sampleRate*dur),ctx.sampleRate)
+      const ch=buf.getChannelData(0)
+      for(let i=0;i<ch.length;i++) ch[i]=Math.random()*2-1
+      const wind=ctx.createBufferSource(),bp=ctx.createBiquadFilter(),wg=ctx.createGain()
+      wind.buffer=buf
+      bp.type='bandpass'
+      bp.Q.value=2.4
+      bp.frequency.setValueAtTime(240,start)
+      bp.frequency.exponentialRampToValueAtTime(580,start+dur*.48)
+      bp.frequency.exponentialRampToValueAtTime(210,start+dur)
+      wg.gain.setValueAtTime(.0001,start)
+      wg.gain.linearRampToValueAtTime(.085,start+dur*.46)
+      wg.gain.exponentialRampToValueAtTime(.0001,start+dur)
+      wind.connect(bp).connect(wg).connect(out)
+      wind.start(start)
+      // Playful distant feline "mrrrow" harmonic glide mid-pass.
+      const meow=ctx.createOscillator(),mg=ctx.createGain(),mf=ctx.createBiquadFilter()
+      const mStart=start+1.55,mLen=1.15
+      meow.type='sine'
+      meow.frequency.setValueAtTime(340,mStart)
+      meow.frequency.exponentialRampToValueAtTime(560,mStart+.34)
+      meow.frequency.exponentialRampToValueAtTime(410,mStart+mLen)
+      mf.type='lowpass'
+      mf.frequency.value=920
+      mg.gain.setValueAtTime(.0001,mStart)
+      mg.gain.linearRampToValueAtTime(.042,mStart+.24)
+      mg.gain.exponentialRampToValueAtTime(.0001,mStart+mLen)
+      meow.connect(mf).connect(mg).connect(out)
+      meow.start(mStart)
+      meow.stop(mStart+mLen)
+    }
   }
   window.AudioGarden={Speaker,Woods,locale}
 })()

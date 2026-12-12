@@ -412,6 +412,8 @@
       const mouth=stage ? (stage==='answer'?question?.level() || 0:0) : voice.level()
       $('caption').classList.toggle('speaking',mouth>.04)
       forest.render(dt,{mouth,engaged:!!stage,listening:stage==='listening'})
+      const cue=forest.takeCatbusCue?.()
+      if (cue) woods.catbus(cue.pan)
     }
     requestAnimationFrame(animate)
   }

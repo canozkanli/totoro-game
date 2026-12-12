@@ -220,9 +220,43 @@
       const z=start+10,x=centre(z)-3.13
       lantern(m,x,soil(x,z),z)
     }
+    // Floating lily pads with tiny lotus blossoms on the stream.
+    for(let i=0;i<6;i++) {
+      const z=start+1.2+i*2.6+rand()*1.1
+      const x=centre(z)+stream(z)+(rand()-.5)*2.1
+      const r=.24+rand()*.19
+      m.oval([x,-.308,z],[r,.014,r],tint(0x4b8f48,.86+rand()*.24),14,10)
+      if(i%2===0) {
+        const bloom=i%4===0?0xffc6d9:0xfff9e6
+        for(let p=0;p<6;p++) {
+          const a=p*TAU/6+rand()*.3
+          m.leaf([x,-.295,z],[x+sin(a)*.11,-.235,z+cos(a)*.11],[cos(a)*.042,0,-sin(a)*.042],bloom,10)
+        }
+        m.oval([x,-.285,z],[.032,.024,.032],0xffd94a,8,10)
+      }
+    }
+    // Scattered Miyazaki acorns & tiny red-capped forest mushrooms on the mossy bank.
+    for(let i=0;i<7;i++) {
+      const s=i%2?1:-1,z=start+rand()*16,dx=s*(width(z)+.38+rand()*1.45)
+      if(abs(crossing(z))<7.2) continue
+      const x=centre(z)+dx,y=soil(x,z)
+      if(y<-.15) continue
+      if(i%3===0) {
+        // Tiny forest mushroom pair.
+        for(let k=0;k<2;k++) {
+          const ox=x+k*.14,oz=z+k*.09,sc=.7+k*.35
+          m.tube([[ox,y-.02,oz],[ox,y+.11*sc,oz]],[.028*sc,.022*sc],0xf7eed6,7,10)
+          m.lathe([ox,y+.10*sc,oz],[[0,.095*sc],[.045*sc,.082*sc],[.08*sc,.04*sc],[.09*sc,0]],0xd9483b,12,10)
+        }
+      } else {
+        // Little woodland acorn.
+        m.oval([x,y+.045,z],[.045,.06,.045],0x9e632f,8,10)
+        m.oval([x,y+.085,z],[.052,.032,.052],0x5c3a1e,8,10)
+      }
+    }
     return m.seal()
   }
-  const api={buildSection,soil}
+  const api={buildSection,soil,stream}
   if (typeof module!=='undefined') module.exports=api
   else window.Landscape=api
 })()

@@ -2,11 +2,11 @@
   'use strict'
   const node=typeof module!=='undefined'
   const {Mesh,pose,I,cross,add,mul,TAU}=node?require('./mesh.js'):window.Form
-  const {centre,edge,elevation,approach,turn,tangent,clamp}=node?require('./core.js'):window.Grove
-  const {buildSection}=node?require('./landscape.js'):window.Landscape
+  const {centre,edge,elevation,crossing,width,approach,turn,tangent,clamp}=node?require('./core.js'):window.Grove
+  const {buildSection,soil,stream}=node?require('./landscape.js'):window.Landscape
   const actors=node?require('./characters.js'):window.Characters
   const shaders=node?require('./shaders.js'):window.GroveShaders
-  const {sin,cos,PI}=Math
+  const {sin,cos,abs,PI,atan2,hypot}=Math
   const point=p=>[p.x,p.y,p.z]
 
   class Camera {
@@ -111,6 +111,15 @@
     }
     return m.seal()
   }
+  function fireflies() {
+    const m=new Mesh(13)
+    for (let i=0;i<56;i++) {
+      const x=sin(i*317.7)*9.5,y=.45+2.6*((i*.5137)%1),z=24*((i*.6193)%1)-3
+      mote(m,x,y,z,.055+.055*((i*.821)%1),i%2?0xffe875:0xc9ff8a)
+    }
+    return m.seal()
+  }
+
   class Scene {
     constructor(trail,found) {
       this.trail=trail
@@ -118,17 +127,39 @@
       this.camera=new Camera()
       this.mei=actors.mei()
       this.totoro=actors.totoro()
+      this.chu=actors.chuTotoro()
+      this.chibi=actors.chibiTotoro()
+      this.soot=actors.susuwatari()
+      this.family=[actors.satsuki(),actors.tatsuo(),actors.yasuko()]
+      this.catbus=actors.catbus()
+      this.life=actors.streamLife()
       this.sky=meshSky()
       this.star=meshStar()
       this.pollen=pollen()
+      this.fireflies=fireflies()
       this.glint=new Mesh(13)
       mote(this.glint,0,0,0,.5,0xffcf49)
       this.glint.seal()
+      this.lanternHalo=new Mesh(13)
+      mote(this.lanternHalo,0,0,0,.85,0xffcb66)
+      this.lanternHalo.seal()
+      this.splashMote=new Mesh(13)
+      mote(this.splashMote,0,0,0,.38,0xd9fbff)
+      this.splashMote.seal()
       this.sections=new Map()
+      this.actorsState=new Map()
       this.time=0
       this.dusk=this.night=0
       this.listen=this.mouth=this.attention=0
       this.sparks=[]
+      this.catbusNext=7.5
+      this.catbusPass=null
+      this.catbusCue=null
+    }
+    takeCatbusCue() {
+      const cue=this.catbusCue
+      this.catbusCue=null
+      return cue
     }
     switchTo(name) {
       this.mood=name
@@ -136,6 +167,32 @@
         this.night=Number(name==='lake')
         this.dusk=Number(name==='valley')
       }
+    }
+    updateCatbus(child,dt) {
+      if (!this.catbusPass && this.time>=this.catbusNext) {
+        const dir=(Math.floor(this.time)%2)?1:-1
+        const zBase=child.z+21
+        this.catbusPass={start:this.time,duration:9.5,dir,zBase,arc:(dir>0?1:-1)*3.2}
+        this.catbusNext=this.time+24
+        this.catbusCue={pan:-dir*.58}
+      }
+      if (!this.catbusPass) return null
+      const pass=this.catbusPass
+      const u=(this.time-pass.start)/pass.duration
+      if (u>=1) {
+        this.catbusPass=null
+        return null
+      }
+      const span=26
+      const x=centre(pass.zBase)+pass.dir*(u*2-1)*span
+      const z=pass.zBase+sin(u*PI)*pass.arc
+      const groundY=Math.max(soil(x,z),-.1)
+      // Bound gracefully above the distant trees/hillside like in the film.
+      const y=groundY+2.0+.75*sin(u*PI*2)
+      const dx=pass.dir*2*span
+      const dz=cos(u*PI)*PI*pass.arc
+      const yaw=atan2(dx,dz)
+      return {x,y,z,yaw}
     }
     paint(renderer,dt,aspect,safe,state={}) {
       this.time+=dt
@@ -150,22 +207,113 @@
       this.listen=approach(this.listen,Number(!!state.listening),7,dt)
       this.mouth=approach(this.mouth,target,target>this.mouth?32:21,dt)
       this.attention=approach(this.attention,Number(!!state.engaged),6,dt)
-      const toward=Math.atan2(view.eye[0]-totoro.x,view.eye[2]-totoro.z)
+      const toward=atan2(view.eye[0]-totoro.x,view.eye[2]-totoro.z)
       // Rotate only the displayed pose. Walking and collision stay independent.
       const yaw=this.facing=turn(this.facing??totoro.yaw,state.engaged?toward:totoro.yaw,9,dt)
       this.mei(draw,child,this.time,this.attention>.45)
       this.totoro(draw,{...totoro,yaw},this.time,{listen:this.listen,mouth:this.mouth})
       const index=Math.round(child.z/16)
-      for(const [i,mesh] of this.sections) if (Math.abs(i-index)>3) {
+      for(const [i,mesh] of this.sections) if (abs(i-index)>3) {
         renderer.dispose(mesh)
         this.sections.delete(i)
+        this.actorsState.delete(i)
       }
+      const lanternHalos=[],splashes=[]
       for(const delta of [0,1,-1,2,-2,3,-3]) {
         if (delta*view.forward[2]<-1.26) continue
         const i=index+delta
         if(!this.sections.has(i)) this.sections.set(i,buildSection(i,utils))
         draw(this.sections.get(i))
+
+        // Populate living Miyazaki woodland characters deterministically per section.
+        const start=16*i-8
+        const ph=(i*1.73)%TAU
+        let st=this.actorsState.get(i)
+        if (!st) {st={wave:0,yaw:0,shy:0};this.actorsState.set(i,st)}
+
+        // 1. Mei's family (Satsuki, Tatsuo, Yasuko) appearing every 2nd section to greet Mei.
+        if (abs(i)%2===0) {
+          const zFam=start+11.5
+          if (abs(crossing(zFam))>8.4) {
+            const side=abs(i)%4===0?1:-1
+            const xFam=centre(zFam)+side*(width(zFam)+1.15)
+            const yFam=soil(xFam,zFam)
+            if (yFam>-.15) {
+              const distFam=hypot(child.x-xFam,child.z-zFam)
+              const baseYaw=side>0?-PI*.55:PI*.55
+              const lookYaw=distFam<14?atan2(child.x-xFam,child.z-zFam):baseYaw
+              st.yaw=st.yaw?turn(st.yaw,lookYaw,4.5,dt):lookYaw
+              st.wave=approach(st.wave,distFam<10?1:0,5.2,dt)
+              const member=((Math.floor(i/2)%3)+3)%3
+              this.family[member](draw,{x:xFam,y:yFam,z:zFam,yaw:st.yaw,phase:ph},this.time,st.wave)
+            }
+          }
+        }
+
+        // 2. Fishing Chu-Totoro & Chibi-Totoro along the stream bank!
+        const zFish=start+5.6
+        if (abs(crossing(zFish))>7.4) {
+          const xBank=centre(zFish)+stream(zFish)+2.55
+          const yBank=soil(xBank,zFish)
+          if (yBank>-.22) {
+            this.chu(draw,{x:xBank,y:yBank,z:zFish,yaw:-PI*.52,phase:ph},this.time,'fishing')
+            const zMini=zFish+1.35
+            const xMini=centre(zMini)+stream(zMini)+2.42
+            const yMini=soil(xMini,zMini)
+            if (yMini>-.22) {
+              this.chibi(draw,{x:xMini,y:yMini,z:zMini,yaw:-PI*.48,phase:ph+1.2},this.time,'fishing')
+            }
+          }
+        }
+
+        // 3. Playful forest Chu-Totoro (with acorn sack) & hopping Chibi-Totoro on the right bank.
+        const zSpirit=start+3.2
+        if (abs(crossing(zSpirit))>7.6) {
+          const xSp=centre(zSpirit)+width(zSpirit)+1.55
+          const ySp=soil(xSp,zSpirit)
+          if (ySp>-.15) {
+            const look=atan2(child.x-xSp,child.z-zSpirit)
+            if (abs(i)%2===1) this.chu(draw,{x:xSp,y:ySp,z:zSpirit,yaw:look,phase:ph+.6},this.time,'curious')
+            else this.chibi(draw,{x:xSp-.25,y:ySp,z:zSpirit,yaw:look,phase:ph+2.1},this.time,'hopping')
+          }
+        }
+
+        // 4. Susuwatari (Soot Sprites) near the stone lantern & mossy roots.
+        const zLantern=start+10
+        if (abs(crossing(zLantern))>10) {
+          const xLantern=centre(zLantern)-3.13
+          const yLantern=soil(xLantern,zLantern)
+          lanternHalos.push(pose(xLantern,yLantern+.94,zLantern))
+          const xSoot=xLantern-.65,zSoot=zLantern+.7
+          const distSoot=hypot(child.x-xSoot,child.z-zSoot)
+          st.shy=approach(st.shy,distSoot<4.5?1:0,4,dt)
+          this.soot(draw,{x:xSoot,y:soil(xSoot,zSoot)+.08,z:zSoot,yaw:atan2(child.x-xSoot,child.z-zSoot),phase:ph},this.time,st.shy)
+        }
+
+        // 5. Stream wildlife: frogs on lily pads, jumping fish, butterflies & dragonflies!
+        for(let f=0;f<2;f++) {
+          const zFr=start+2.6+f*6.8
+          const xFr=centre(zFr)+stream(zFr)+(f?-.55:.65)
+          this.life.frog(draw,{x:xFr,y:-.30,z:zFr,yaw:PI*(.4+f*.8),phase:ph+f*2.1},this.time)
+        }
+        const zFsh=start+7.8
+        const xFsh=centre(zFsh)+stream(zFsh)
+        const splash=this.life.fish(draw,{x:xFsh,y:-.34,z:zFsh,yaw:0,phase:ph+1.5},this.time)
+        if (splash) splashes.push(pose(splash.x,splash.y,splash.z))
+
+        for(let b=0;b<2;b++) {
+          const zB=start+4.5+b*7.5
+          const xB=centre(zB)+(b?2.4:-2.2)
+          this.life.butterfly(draw,{x:xB,y:elevation(xB,zB)+1.15,z:zB,phase:ph+b*2.7},this.time,abs(i)+b)
+        }
+        const zDf=start+9.2
+        this.life.dragonfly(draw,{x:centre(zDf)+stream(zDf)+.6,y:.18,z:zDf,phase:ph+.9},this.time)
       }
+
+      // 6. Distant Catbus (Nekobasu) bounding through the forest with headlight beams!
+      const catPose=this.updateCatbus(child,dt)
+      if (catPose) this.catbus.solid(draw,catPose,this.time)
+
       const glints=[]
       for(const star of stars) if (!this.found.has(star.id)) {
         const {x,y,z,phase}=star
@@ -174,7 +322,15 @@
         glints.push(pose(x,h,z-.09))
       }
       renderer.glow(true)
+      if (catPose) this.catbus.glow(draw,catPose,this.time)
       for(const matrix of glints) draw(this.glint,matrix)
+      for(const matrix of lanternHalos) {
+        const m=[...matrix]
+        const pulse=(.55+.35*this.dusk+.65*this.night)*(.92+.08*sin(this.time*3.8+m[11]))
+        m[0]=m[5]=m[10]=pulse
+        draw(this.lanternHalo,m)
+      }
+      for(const matrix of splashes) draw(this.splashMote,matrix)
       this.sparks=this.sparks.filter(s=>this.time-s.t<.72)
       for(const {x,y,z,t} of this.sparks) for(let j=0;j<12;j++) {
         const age=this.time-t,a=j*2.4,r=age*1.27
@@ -183,7 +339,13 @@
         mat[0]=mat[5]=mat[10]=scale
         draw(this.glint,mat)
       }
-      for(const dz of [-1,0,1]) draw(this.pollen,pose(sin(this.time*.28),.25*sin(this.time*.82),24*(Math.floor(child.z/24)+dz)))
+      for(const dz of [-1,0,1]) {
+        const zOff=24*(Math.floor(child.z/24)+dz)
+        draw(this.pollen,pose(sin(this.time*.28),.25*sin(this.time*.82),zOff))
+        if (this.dusk>.15 || this.night>.15) {
+          draw(this.fireflies,pose(cos(this.time*.42)*.7,.35*sin(this.time*1.3),zOff))
+        }
+      }
       renderer.glow(false)
     }
   }
@@ -311,7 +473,7 @@
       const c=this.canvas
       const {width:w,height:h}=c.getBoundingClientRect()
       if(!w || !h) return
-      const ratio=Math.min(devicePixelRatio||1,1.6,Math.sqrt(2600000/(w*h)))
+      const ratio=Math.min(devicePixelRatio||1,2,Math.sqrt(3200000/(w*h)))
       const width=Math.round(w*ratio),height=Math.round(h*ratio)
       if(c.width!==width||c.height!==height) {c.width=width;c.height=height}
       this.paint(this.renderer,dt,w/h,this.deck.getBoundingClientRect().top/h,state)

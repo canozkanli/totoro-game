@@ -284,7 +284,448 @@
       })
     }
   }
-  const api={mei,totoro}
+  // --- Additional My Neighbor Totoro cast (Miyazaki cel-shaded 3D rigs) ---
+
+  function chuTotoro() {
+    const blue=0x5183b8,belly=0xfff2d6,mark=0x5c728a
+    const body=part(m=>{
+      m.lathe([0,0,0],[[.04,0],[.06,.26,.24],[.16,.38,.34],[.34,.42,.37],
+        [.56,.38,.34],[.74,.30,.27],[.86,.22,.20],[.93,.10,.10],[.95,0]],blue,32)
+      m.oval([0,.38,.19],[.29,.27,.20],belly,24)
+      for(let i=-1;i<=1;i++) {
+        const x=i*.12
+        m.tube(path(6,t=>[x+(t-.5)*.08,.53+.03*sin(t*PI),.355-Math.abs(x)*.16]),
+          [.004,.011,.015,.017,.015,.011,.004],mark,6)
+      }
+      for(const s of sides) {
+        m.at(pose(s*.15,.89,0,0,0,-s*.12),()=>{
+          m.lathe([0,0,0],[[0,.042,.042],[.08,.055,.046],[.22,.034,.03],[.31,.008,.008],[.32,0]],blue,14)
+        })
+        m.at(pose(s*.135,.74,.255,s*.35),()=>{
+          m.oval([0,0,0],[.042,.044,.015],0x3b3532,12,11)
+          m.oval([0,0,.005],[.039,.041,.015],white,12)
+          m.oval([-s*.006,0,.017],[.017,.019,.008],ink,10,11)
+          m.oval([-s*.008,.008,.024],[.005,.005,.003],white,6,11)
+        })
+        for(let w=0;w<2;w++) {
+          line(m,[[s*.17,.68-w*.04,.24],[s*.33,.69-w*.055,.21]],[.004,.0015])
+        }
+        m.oval([s*.16,.06,.05],[.105,.062,.14],blue,12)
+      }
+      m.oval([0,.73,.285],[.035,.018,.02],0x302725,10,11)
+      m.oval([0,.22,-.32],[.12,.11,.19],blue,14)
+    })
+    const arm=part(m=>{
+      m.tube([[0,0,0],[0,-.18,.07],[0,-.31,.16]],[.078,.066,.048],blue,12)
+      m.oval([0,-.32,.17],[.052,.056,.052],blue,10)
+    })
+    const sack=part(m=>{
+      m.lathe([0,0,0],[[0,0],[.03,.15,.13],[.12,.18,.16],[.24,.13,.12],[.31,.05,.05],[.37,.09,.08],[.39,0]],0xd9c298,18)
+      ring(m,[0,.30,0],.055,.012,0x8b5a2b,'y',14)
+    })
+    const rod=part(m=>{
+      m.tube([[0,0,0],[0,.14,.42],[0,.28,.95],[0,.33,1.48],[0,.24,1.92]],
+        [.024,.02,.016,.011,.006],0x8c6838,8)
+      m.tube([[0,.24,1.92],[0,-.25,1.94],[0,-.82,1.94]],.004,0xe8efe8,5,11)
+      m.oval([0,-.82,1.94],[.032,.042,.032],0xe83b2e,10)
+      m.oval([0,-.845,1.94],[.031,.025,.031],white,10)
+    })
+    const bucket=part(m=>{
+      m.lathe([0,0,0],[[0,0],[.01,.14,.14],[.28,.18,.18],[.29,.165,.165],[.05,.12,.12]],0x9e92a8,18)
+      ring(m,[0,.275,0],.182,.011,0x5a5061,'y',20)
+      m.tube(path(14,k=>[.18*cos(PI*k),.27+.16*sin(PI*k),0]),.009,0x675f6d,6)
+    })
+    return (draw,p,time,mode='curious')=>{
+      const hop=mode==='fishing'?0:Math.abs(sin(time*2.7+p.phase))*.16
+      const root=pose(p.x,p.y+hop,p.z,p.yaw,mode==='fishing'?.06:.04*sin(time*2.7+p.phase),.03*sin(time*1.6+p.phase))
+      draw(body,root)
+      if (mode==='fishing') {
+        const dip=.09*sin(time*1.85+p.phase)+.03*sin(time*5.1+p.phase)
+        draw(arm,compose(root,pose(-.33,.58,.08,0,-.45+dip,-.18)))
+        draw(arm,compose(root,pose(.33,.58,.08,0,-.95+dip,.12)))
+        draw(rod,compose(root,pose(.26,.46,.28,0,dip,0)))
+        draw(bucket,compose(pose(p.x,p.y,p.z,p.yaw),pose(.56,0,.18)))
+      } else {
+        draw(arm,compose(root,pose(-.33,.58,.06,0,-.2+.22*sin(time*2.7+p.phase),-.2)))
+        draw(arm,compose(root,pose(.33,.58,.06,0,-.55+.15*sin(time*2.2+p.phase),.18)))
+        draw(sack,compose(root,pose(.36,.16,.24,0,.12*sin(time*2.7+p.phase),0)))
+      }
+    }
+  }
+
+  function chibiTotoro() {
+    const cream=0xfffdf5
+    const body=part(m=>{
+      m.lathe([0,0,0],[[.02,0],[.04,.16,.15],[.14,.22,.20],[.28,.21,.19],
+        [.41,.15,.14],[.48,.08,.08],[.50,0]],cream,24)
+      for(const s of sides) {
+        m.at(pose(s*.075,.47,0,0,0,-s*.14),()=>{
+          m.lathe([0,0,0],[[0,.028,.028],[.07,.034,.028],[.17,.014,.014],[.21,0]],cream,12)
+        })
+        m.at(pose(s*.07,.37,.155,s*.35),()=>{
+          m.oval([0,0,0],[.025,.028,.012],ink,10,11)
+          m.oval([-s*.005,.008,.011],[.007,.007,.004],white,6,11)
+        })
+        m.oval([s*.085,.03,.03],[.055,.032,.075],cream,10)
+      }
+      m.oval([0,.11,-.21],[.075,.07,.12],cream,12)
+    })
+    const miniRod=part(m=>{
+      m.tube([[0,0,0],[0,.11,.28],[0,.20,.65],[0,.15,1.02]],[.014,.011,.008,.004],0x7e5e32,6)
+      m.tube([[0,.15,1.02],[0,-.55,1.03]],.003,0xeef4ee,4,11)
+      m.oval([0,-.55,1.03],[.022,.028,.022],0xff6d4d,8)
+    })
+    return (draw,p,time,mode='hopping')=>{
+      const bounce=mode==='fishing'?0:Math.pow(Math.abs(sin(time*3.4+p.phase)),1.4)*.22
+      const root=pose(p.x,p.y+bounce,p.z,p.yaw,mode==='fishing'?.05:.09*sin(time*3.4+p.phase),.05*cos(time*2.2+p.phase))
+      draw(body,root)
+      if (mode==='fishing') {
+        draw(miniRod,compose(root,pose(.13,.27,.14,0,.11*sin(time*2.3+p.phase),0)))
+      }
+    }
+  }
+
+  function susuwatari() {
+    const soot=0x262228
+    const sprite=part(m=>{
+      m.oval([0,0,0],[.115,.108,.112],soot,16)
+      for(let i=0;i<14;i++) {
+        const phi=Math.acos(1-2*(i+.5)/14),theta=i*2.39996
+        const d=[sin(phi)*cos(theta),cos(phi),sin(phi)*sin(theta)]
+        m.tube([[d[0]*.08,d[1]*.08,d[2]*.08],[d[0]*.155,d[1]*.155,d[2]*.155]],[.028,.004],soot,5)
+      }
+      for(const s of sides) {
+        m.oval([s*.042,.015,.098],[.032,.034,.014],white,12,11)
+        m.oval([s*.040,.015,.110],[.011,.012,.006],ink,8,11)
+      }
+    })
+    return (draw,p,time,shy=0)=>{
+      for(let i=0;i<3;i++) {
+        const a=i*TAU/3+time*.7+p.phase
+        const r=.26+shy*.42
+        const x=p.x+sin(a)*r
+        const y=p.y+.24+i*.11+.09*sin(time*3.2+i*1.9+p.phase)+shy*.35
+        const z=p.z+cos(a)*r
+        draw(sprite,pose(x,y,z,p.yaw+.35*sin(time*2.1+i),0,.14*sin(time*4.3+i)))
+      }
+    }
+  }
+
+  function satsuki() {
+    const shirt=0xffe159,skirt=0xe85d38,bob=0x3e241b,shoe=0x7c7db5
+    const torso=part(m=>{
+      m.oval([0,.88,0],[.155,.15,.11],shirt,20)
+      m.oval([0,1.03,0],[.055,.075,.055],skin,14)
+      for(const s of sides) {
+        m.oval([s*.068,1.01,.052],[.065,.022,.058],0xfff3a8,12)
+        m.tube([[s*.105,.82,-.08],[s*.098,.99,-.06],[s*.095,1.02,0],[s*.092,.98,.065],[s*.098,.82,.09]],.022,skirt,8)
+      }
+      m.lathe([0,0,0],[[.46,0],[.47,.275,.235],[.58,.235,.195],[.74,.175,.14],[.86,.155,.12],[.88,0]],skirt,32)
+      for(const s of sides) {
+        m.tube([[s*.082,.48,0],[s*.082,.25,0],[s*.082,.05,0]],[.052,.044,.034],skin,12)
+        m.tube([[s*.082,.13,0],[s*.082,.04,0]],[.042,.038],white,10)
+        m.oval([s*.082,.038,.032],[.055,.042,.098],shoe,14)
+      }
+    })
+    const head=part(m=>{
+      m.oval([0,.16,.008],[.175,.185,.17],skin,26)
+      m.oval([0,.195,-.02],[.196,.185,.195],bob,26)
+      m.lathe([0,0,0],[[.02,.188,.185],[.12,.198,.195],[.26,.192,.188],[.35,.135,.135],[.385,0]],bob,26)
+      for(let i=-3;i<=3;i++) {
+        m.tube([[i*.034,.32,.095],[i*.038,.27,.148],[i*.038,.22,.166]],[.022,.016,.004],bob,6)
+      }
+      for(const s of sides) {
+        m.oval([s*.105,.10,.135],[.025,.011,.01],0xf49b82,10)
+        m.at(pose(s*.068,.15,.162,s*.28),()=>{
+          m.oval([0,0,0],[.028,.034,.008],white,12)
+          m.oval([0,-.002,.007],[.015,.024,.006],ink,10,11)
+          m.oval([-.004,.007,.012],[.005,.005,.003],white,6,11)
+          line(m,[[-.024,.055,-.006],[0,.063,-.008],[.024,.056,-.008]],.003,bob)
+        })
+      }
+      line(m,[[-.04,.078,.156],[0,.066,.162],[.04,.078,.156]],.004)
+    })
+    const leftArm=part(m=>{
+      m.oval([0,-.03,0],[.065,.068,.065],shirt,14)
+      m.tube([[0,-.07,0],[0,-.24,.01],[0,-.38,.03]],[.036,.032,.025],skin,10)
+      m.oval([0,-.40,.035],[.032,.042,.03],skin,10)
+    })
+    const rightArm=part(m=>{
+      m.oval([0,-.03,0],[.065,.068,.065],shirt,14)
+      m.tube([[0,-.07,0],[0,-.23,.02],[0,-.38,.05]],[.036,.032,.025],skin,10)
+      m.oval([0,-.41,.055],[.035,.046,.032],skin,10)
+    })
+    return (draw,p,time,wave=0)=>{
+      const root=pose(p.x,p.y,p.z,p.yaw,0,.025*sin(time*1.6+p.phase))
+      draw(torso,root)
+      draw(head,compose(root,pose(0,1.05,0,.1*sin(time*1.1+p.phase),-.04-.08*wave,.06*wave*sin(time*4.5))))
+      draw(leftArm,compose(root,pose(-.18,.97,0,0,.08*sin(time*1.5+p.phase),-.18)))
+      const raise=wave*(2.65+.26*sin(time*6.2+p.phase))
+      draw(rightArm,compose(root,pose(.18,.97,0,0,.12*wave,.22+raise)))
+    }
+  }
+
+  function tatsuo() {
+    const shirt=0xf4ead2,pants=0x6f684e,hairC=0x3a251c,bag=0x7c4b27,shoe=0x4a3222
+    const torso=part(m=>{
+      m.lathe([0,0,0],[[.82,.19,.14],[1.06,.21,.15],[1.32,.23,.15],[1.42,.15,.12],[1.45,0]],shirt,26)
+      m.oval([0,1.46,0],[.068,.09,.068],skin,14)
+      m.box([0,.86,0],[.41,.07,.30],0x523a24)
+      for(const s of sides) {
+        m.tube([[s*.105,.86,0],[s*.105,.46,0],[s*.105,.07,0]],[.092,.078,.062],pants,14)
+        m.oval([s*.105,.048,.045],[.068,.048,.128],shoe,14)
+      }
+      m.box([-.24,.88,-.02],[.10,.26,.31],bag)
+      m.tube([[-.22,1.0,.08],[-.04,1.22,.15],[.14,1.41,.04],[.12,1.40,-.09],[-.22,1.0,-.08]],.018,0x5e381c,6)
+    })
+    const head=part(m=>{
+      m.oval([0,.18,.01],[.165,.195,.165],skin,24)
+      m.oval([0,.235,-.02],[.18,.16,.182],hairC,24)
+      for(let i=-3;i<=3;i++) {
+        m.tube([[i*.035,.35,.06],[i*.042,.31,.13],[i*.04,.27,.155]],[.024,.018,.006],hairC,6)
+      }
+      for(const s of sides) {
+        m.at(pose(s*.064,.185,.156,s*.16),()=>{
+          m.oval([0,0,0],[.022,.022,.007],white,10)
+          m.oval([0,0,.006],[.011,.014,.005],ink,8,11)
+          ring(m,[0,0,.014],.042,.005,0x3c342e,'z',16)
+        })
+      }
+      line(m,[[-.022,.185,.17],[.022,.185,.17]],.005,0x3c342e)
+      line(m,[[-.044,.095,.156],[0,.082,.162],[.044,.095,.156]],.0045)
+    })
+    const leftArm=part(m=>{
+      m.tube([[0,0,0],[-.02,-.24,.02],[-.03,-.44,.05]],[.068,.055,.044],shirt,12)
+      m.tube([[-.03,-.44,.05],[-.03,-.54,.08]],[.04,.035],skin,10)
+      m.oval([-.03,-.56,.09],[.04,.05,.038],skin,10)
+    })
+    const rightArm=part(m=>{
+      m.tube([[0,0,0],[.02,-.24,.02],[.03,-.44,.05]],[.068,.055,.044],shirt,12)
+      m.tube([[.03,-.44,.05],[.03,-.54,.08]],[.04,.035],skin,10)
+      m.oval([.03,-.56,.09],[.042,.052,.038],skin,10)
+    })
+    return (draw,p,time,wave=0)=>{
+      const root=pose(p.x,p.y,p.z,p.yaw,0,.015*sin(time*1.3+p.phase))
+      draw(torso,root)
+      draw(head,compose(root,pose(0,1.48,0,.08*sin(time*.9+p.phase),-.04-.09*wave,0)))
+      draw(leftArm,compose(root,pose(-.24,1.35,0,0,.05,-.1)))
+      const raise=wave*(2.45+.22*sin(time*5.1+p.phase))
+      draw(rightArm,compose(root,pose(.24,1.35,0,0,.14*wave,.14+raise)))
+    }
+  }
+
+  function yasuko() {
+    const cardi=0xe6dcf0,skirt=0x6e90a8,hairC=0x3d251e,shoe=0x5d463e
+    const torso=part(m=>{
+      m.lathe([0,0,0],[[.78,.17,.13],[1.02,.185,.14],[1.26,.195,.135],[1.35,.13,.11],[1.38,0]],cardi,26)
+      m.oval([0,1.12,.11],[.075,.18,.04],0xfff9ee,14)
+      m.oval([0,1.39,0],[.058,.08,.058],skin,14)
+      m.lathe([0,0,0],[[.22,0],[.24,.30,.26],[.46,.25,.21],[.74,.18,.145],[.82,.17,.13],[.84,0]],skirt,30)
+      for(const s of sides) {
+        m.tube([[s*.078,.24,0],[s*.078,.05,0]],[.045,.036],skin,10)
+        m.oval([s*.078,.038,.035],[.054,.038,.105],shoe,12)
+      }
+    })
+    const head=part(m=>{
+      m.oval([0,.165,.008],[.158,.182,.158],skin,24)
+      m.oval([0,.205,-.02],[.176,.175,.18],hairC,24)
+      m.lathe([0,0,0],[[-.08,.185,.175],[.06,.19,.182],[.22,.182,.178],[.34,.12,.12],[.37,0]],hairC,24)
+      for(const s of sides) {
+        m.oval([s*.09,.105,.13],[.024,.01,.01],0xf2a190,10)
+        m.at(pose(s*.06,.165,.15,s*.22),()=>{
+          m.oval([0,0,0],[.023,.026,.007],white,10)
+          m.oval([0,0,.006],[.012,.017,.005],ink,8,11)
+          m.oval([-.003,.005,.01],[.004,.004,.002],white,6,11)
+        })
+      }
+      line(m,[[-.038,.088,.148],[0,.076,.154],[.038,.088,.148]],.004)
+    })
+    const leftArm=part(m=>{
+      m.tube([[0,0,0],[-.02,-.22,.02],[-.03,-.40,.06]],[.058,.048,.038],cardi,12)
+      m.oval([-.03,-.44,.07],[.036,.044,.034],skin,10)
+    })
+    const rightArm=part(m=>{
+      m.tube([[0,0,0],[.02,-.22,.02],[.03,-.40,.06]],[.058,.048,.038],cardi,12)
+      m.oval([.03,-.44,.07],[.036,.044,.034],skin,10)
+    })
+    return (draw,p,time,wave=0)=>{
+      const root=pose(p.x,p.y,p.z,p.yaw,0,.018*sin(time*1.4+p.phase))
+      draw(torso,root)
+      draw(head,compose(root,pose(0,1.41,0,.09*sin(time*1.0+p.phase),-.04-.08*wave,.04*wave*sin(time*3.8))))
+      draw(leftArm,compose(root,pose(-.20,1.29,0,0,.08,-.12)))
+      const raise=wave*(2.35+.24*sin(time*4.8+p.phase))
+      draw(rightArm,compose(root,pose(.20,1.29,0,0,.15*wave,.16+raise)))
+    }
+  }
+
+  function catbus() {
+    const ochre=0xc98a42,stripe=0x4b3120,cream=0xf5dfb0,windowGlow=0xffb44a,eyeGlow=0xfff36e
+    const body=part(m=>{
+      // Long plush cat-bus torso along +Z (front is +Z, tail is -Z).
+      m.oval([0,1.02,0],[.82,.72,1.95],ochre,28)
+      m.oval([0,.66,.12],[.64,.38,1.55],cream,22)
+      // Dark tabby stripes across the back.
+      for(const z of [-1.25,-.65,-.05,.55,1.15]) {
+        m.oval([0,1.38,z],[.76,.39,.20],stripe,18)
+      }
+      // Glowing amber side bus windows with dark fur frames.
+      for(const s of sides) for(const z of [-.95,-.25,.45]) {
+        m.box([s*.79,1.08,z],[.08,.50,.48],stripe)
+        m.box([s*.82,1.08,z],[.05,.38,.36],windowGlow,12)
+      }
+      // Glowing roof destination board & two tiny glowing roof mice.
+      m.box([0,1.76,1.22],[.64,.24,.18],stripe)
+      m.box([0,1.76,1.31],[.52,.16,.05],0xffe596,12)
+      for(const s of sides) {
+        m.oval([s*.56,1.72,1.26],[.08,.07,.12],0xd4a49a,10)
+        m.oval([s*.56,1.73,1.37],[.045,.045,.03],0xff94a8,8,12)
+      }
+      // Wide expressive cat head at +Z.
+      m.oval([0,1.12,1.98],[.88,.68,.64],ochre,26)
+      m.oval([0,1.44,1.98],[.66,.35,.52],stripe,20)
+      // Pointed cat ears.
+      for(const s of sides) {
+        m.at(pose(s*.58,1.62,1.88,0,0,-s*.24),()=>{
+          m.lathe([0,0,0],[[0,.24,.18],[.24,.18,.13],[.48,.07,.06],[.56,0]],stripe,14)
+        })
+        // Bright glowing headlight eyes!
+        m.at(pose(s*.40,1.24,2.52,s*.24),()=>{
+          m.oval([0,0,0],[.21,.22,.08],stripe,16,11)
+          m.oval([0,0,.03],[.18,.19,.07],eyeGlow,16,12)
+          m.oval([0,0,.10],[.045,.13,.02],ink,10,11)
+        })
+        // Long whiskers.
+        for(let w=0;w<3;w++) {
+          line(m,[[s*.58,1.02-w*.08,2.45],[s*1.32,1.08-w*.14,2.35]],[.014,.005],ink)
+        }
+      }
+      // Rosy nose & giant iconic Cheshire grin.
+      m.oval([0,1.06,2.60],[.11,.065,.06],0xb85a3a,12)
+      m.oval([0,.82,2.50],[.66,.22,.16],0xfffcf0,20,12)
+      line(m,path(12,t=>[(t-.5)*1.24,.82-.12*sin(t*PI),2.66]),.012,ink)
+      for(let i=-4;i<=4;i++) {
+        const x=i*.14
+        line(m,[[x,.95-x*x*.2,2.63],[x,.68+x*x*.18,2.63]],.01,ink)
+      }
+    })
+    const tail=part(m=>{
+      m.tube([[0,0,0],[0,.14,-.55],[0,.45,-1.15],[0,.62,-1.72]],[.24,.28,.31,.16],ochre,14)
+      for(const z of [-.55,-1.15]) m.oval([0,.28-z*.22,z],[.30,.30,.15],stripe,12)
+    })
+    const leg=part(m=>{
+      m.tube([[0,0,0],[0,-.38,.06],[0,-.72,.14]],[.15,.13,.11],ochre,10)
+      m.oval([0,-.36,.06],[.14,.08,.14],stripe,10)
+      m.oval([0,-.74,.18],[.13,.09,.17],ochre,10)
+    })
+    // Soft volumetric headlight beam cone (kind=16, rendered in glow pass).
+    const beam=(()=>{
+      const m=new Mesh(16),segs=20,rings=8
+      for(let i=0;i<=rings;i++) {
+        const t=i/rings,z=t*9.2,r=.18+t*2.15
+        const start=m.vertices.length/12
+        for(let j=0;j<=segs;j++) {
+          const a=TAU*j/segs,s=sin(a),c=cos(a)
+          m.vertex([r*s,r*c,z],[s,c,-.22],0xffea8a,16,j/segs,t)
+        }
+        if(i) m.strip(start-segs-1,segs)
+      }
+      return m.seal()
+    })()
+    return {
+      solid(draw,p,time) {
+        const gall=time*10.5
+        const root=pose(p.x,p.y+.18*sin(gall),p.z,p.yaw,.06*sin(gall),.05*cos(gall*.5))
+        draw(body,root)
+        draw(tail,compose(root,pose(0,1.05,-1.88,.32*sin(time*4.2),.18*sin(time*2.6),0)))
+        for(let i=0;i<6;i++) {
+          const z=1.22-i*.52
+          for(const s of sides) {
+            const ph=gall+i*.85+(s<0?0:PI*.7)
+            draw(leg,compose(root,pose(s*.64,.55,z,0,.58*sin(ph),s*.15)))
+          }
+        }
+      },
+      glow(draw,p,time) {
+        const gall=time*10.5
+        const root=pose(p.x,p.y+.18*sin(gall),p.z,p.yaw,.06*sin(gall),.05*cos(gall*.5))
+        for(const s of sides) {
+          draw(beam,compose(root,pose(s*.40,1.22,2.62,s*.08,.12,0)))
+        }
+      }
+    }
+  }
+
+  function streamLife() {
+    const frog=part(m=>{
+      m.oval([0,.07,0],[.11,.085,.13],0x6ab845,14)
+      m.oval([0,.04,.02],[.09,.05,.10],0xdaf09a,12)
+      for(const s of sides) {
+        m.oval([s*.055,.145,.075],[.032,.034,.032],0x6ab845,10)
+        m.oval([s*.055,.152,.098],[.022,.024,.014],0xfff3a0,8,11)
+        m.oval([s*.055,.152,.108],[.011,.012,.007],ink,6,11)
+        m.oval([s*.10,.035,-.04],[.05,.04,.08],0x559e36,10)
+      }
+    })
+    const fish=part(m=>{
+      m.oval([0,0,0],[.055,.085,.19],0xf29f4b,14)
+      m.oval([0,-.025,0],[.045,.045,.15],0xfff2cc,12)
+      m.leaf([0,0,-.15],[0,.09,-.31],[.015,0,0],0xe87b35)
+      m.leaf([0,0,-.15],[0,-.09,-.31],[.015,0,0],0xe87b35)
+      for(const s of sides) m.oval([s*.042,.022,.12],[.015,.016,.015],ink,8,11)
+    })
+    const butterflyWings=[0xffe96b,0x8ad8ff,0xffb3cf].map(c=>[
+      part(m=>{
+        m.leaf([0,0,0],[.11,.03,.05],[0,0,.055],c)
+        m.leaf([0,0,0],[.08,-.01,-.05],[0,0,.04],c)
+      }),
+      part(m=>{
+        m.leaf([0,0,0],[-.11,.03,.05],[0,0,-.055],c)
+        m.leaf([0,0,0],[-.08,-.01,-.05],[0,0,-.04],c)
+      })
+    ])
+    const dragonfly=part(m=>{
+      m.tube([[0,0,-.20],[0,0,.14]],[.008,.018],0x3eb8c7,8)
+      m.oval([0,0,.16],[.026,.024,.026],0x278594,8)
+      for(const s of sides) for(const z of [.02,.08]) {
+        m.leaf([0,.01,z],[s*.18,.025,z-.02],[0,0,.024],0xdbf8ff)
+      }
+    })
+    return {
+      frog(draw,p,time) {
+        const cycle=(time*.75+p.phase)%4.2
+        const hop=cycle<.42?sin(cycle/.42*PI)*.26:0
+        draw(frog,pose(p.x,p.y+hop,p.z,p.yaw,hop*.7,0))
+      },
+      fish(draw,p,time) {
+        const cycle=(time*.85+p.phase)%5.4
+        if (cycle>1.15) return null
+        const u=cycle/1.15
+        const arc=sin(u*PI)*.88
+        const z=p.z+(u-.5)*1.45
+        const pitch=cos(u*PI)*-1.05
+        draw(fish,pose(p.x,p.y+arc,z,p.yaw,pitch,0))
+        return u<.18 || u>.82 ? {x:p.x,y:p.y+.04,z} : null
+      },
+      butterfly(draw,p,time,palette=0) {
+        const t=time*1.35+p.phase
+        const x=p.x+sin(t)*.85,y=p.y+.32*sin(t*1.7),z=p.z+cos(t*.85)*.85
+        const yaw=Math.atan2(cos(t)*.85,-sin(t*.85)*.85*.85)
+        const flap=sin(time*15.5+p.phase)*.95
+        const [L,R]=butterflyWings[palette%butterflyWings.length]
+        const root=pose(x,y,z,yaw,.15,0)
+        draw(L,compose(root,pose(0,0,0,0,0,flap)))
+        draw(R,compose(root,pose(0,0,0,0,0,-flap)))
+      },
+      dragonfly(draw,p,time) {
+        const t=time*1.8+p.phase
+        const x=p.x+sin(t*1.1)*1.1,y=p.y+.18*sin(t*2.4),z=p.z+cos(t*.9)*1.3
+        const yaw=Math.atan2(cos(t*1.1)*1.2,-sin(t*.9)*1.17)
+        draw(dragonfly,pose(x,y,z,yaw,.08*sin(t*3),0))
+      }
+    }
+  }
+
+  const api={mei,totoro,chuTotoro,chibiTotoro,susuwatari,satsuki,tatsuo,yasuko,catbus,streamLife}
   if (typeof module!=='undefined') module.exports=api
   else window.Characters=api
 })()
