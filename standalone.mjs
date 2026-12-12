@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url'
 const read=(path,enc='utf8') => readFileSync(new URL('public/'+path,import.meta.url),enc)
 export function build() {
   const data={}
-  for (const name of ['moss','nori','river','valley','lake']) {
+  for (const name of ['portraits','sky','earth','leaves']) {
     data[name]='data:image/webp;base64,'+read('art/'+name+'.webp','base64')
   }
   const scripts=[]
@@ -27,7 +27,7 @@ export function build() {
     '<script type="text/plain" id="licenses">',credit,notice,'</script>','</body>'].join('\n'))
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
-  const target=resolve(process.argv[2] || 'The-Little-Prince.html')
+  const target=resolve(process.argv[2] || 'Totoro-3D.html')
   writeFileSync(target,build())
   console.log('Wrote '+target)
 }

@@ -21,16 +21,19 @@ test('WASD movement stays on the trail and the companion radius holds at variabl
   let reached=false
   for (let frame=0;frame<8000;frame++) {
     const dx=Math.floor(frame/1350)%2 ? 1 : -1
-    t.step([.033,.01,1/60,.09][frame%4],dx,Math.round(Math.sin(frame/330)))
-    assert.ok(distance(t.child,t.moss)<=cap+1e-10)
-    assert.ok(Math.abs(t.child.y)<=.235 && Math.abs(t.moss.y)<=.235)
+    t.step([.033,.01,1/60,.09][frame%4],dx,Math.round(Math.sin(frame/330)),true)
+    assert.ok(distance(t.child,t.totoro)<=cap+1e-10)
+    for (const actor of [t.child,t.totoro]) {
+      assert.ok(Math.abs(actor.x-core.centre(actor.z))<=core.edge(actor.z)+1e-9)
+      assert.equal(actor.y,core.elevation(actor.x,actor.z))
+    }
     if (t.limit) reached=true
   }
   assert.ok(reached)
   const x=t.child.x
   for (let i=0;i<350;i++) t.step(.016,0,0)
   assert.equal(t.child.x,x)
-  assert.ok(distance(t.child,t.moss)<1.1)
+  assert.ok(distance(t.child,t.totoro)<3)
 })
 
 test('all 24 Web3 stars are distinct, deterministic, reachable and collectible only once',()=>{
@@ -45,7 +48,7 @@ test('all 24 Web3 stars are distinct, deterministic, reachable and collectible o
     for (const star of all) {
       assert.match(star.id,/^0x[0-9a-f]{64}$/)
       for (let tick=0;tick<500 && distance(trail.child,star)>.15;tick++) {
-        trail.step(1/60,Math.sign(star.x-trail.child.x),Math.sign(star.y-trail.child.y))
+        trail.step(1/60,Math.sign(star.x-trail.child.x),Math.sign(star.z-trail.child.z))
       }
       assert.equal(trail.collect(found).id,star.id)
       assert.equal(trail.collect(found),undefined)

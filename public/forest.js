@@ -1,253 +1,300 @@
 (() => {
   'use strict'
-  const {clamp}=Grove
-  const loadImage=name=>{
-    const img=new Image()
-    img.src=window.WalkArt?.[name] || 'art/'+name+'.webp'
-    return img
+  const node=typeof module!=='undefined'
+  const {Mesh,pose,I,cross,add,mul,TAU}=node?require('./mesh.js'):window.Form
+  const {centre,edge,elevation,approach,turn,tangent,clamp}=node?require('./core.js'):window.Grove
+  const {buildSection}=node?require('./landscape.js'):window.Landscape
+  const actors=node?require('./characters.js'):window.Characters
+  const shaders=node?require('./shaders.js'):window.GroveShaders
+  const {sin,cos,PI}=Math
+  const point=p=>[p.x,p.y,p.z]
+
+  class Camera {
+    constructor() {
+      this.yaw=0
+      this.zoom=0
+      this.tilt=0
+      this.free=false
+      this.height=null
+    }
+    reset() {
+      this.zoom=this.tilt=0
+      this.free=false
+    }
+    drag(dx,dy) {
+      this.yaw-=dx*.0053
+      this.tilt=clamp(this.tilt+dy*.0036,-.17,.49)
+      this.free=true
+    }
+    move(strafe,ahead) {
+      const s=sin(this.yaw),c=cos(this.yaw)
+      return [strafe*c+ahead*s,ahead*c-strafe*s]
+    }
+    frame(p,dt,aspect,safe) {
+      if (!this.free) this.yaw=turn(this.yaw,tangent(p.z),3.35,dt)
+      const narrow=clamp((1.25-aspect)/.8,0,1)
+      const focal=1.79-.27*narrow
+      const extra=clamp(.765-safe,0,.29)
+      const distance=3.68+1.82*narrow+extra*5+this.zoom
+      const offset=.54+.17*narrow
+      const height=1.59+.27*narrow
+      const pitch=.135+this.tilt+extra*.65
+      const s=sin(this.yaw),c=cos(this.yaw)
+      this.height=approach(this.height??p.y,p.y,10,dt)
+      // Raise the view when orbiting beyond the rails or into a bank.
+      const x=p.x+offset*c-distance*s,z=p.z-offset*s-distance*c
+      const lift=clamp((Math.abs(x-centre(z))-edge(z))*.76,0,2.5)
+      const eye=[x,this.height+height+distance*(sin(this.tilt)*.84)+lift,z]
+      const a=pitch+Math.atan2(lift,distance)*.85
+      const forward=[s*cos(a),-sin(a),c*cos(a)],right=[c,0,-s]
+      const up=cross(forward,right)
+      this.view={eye,forward,right,up,lens:[focal/aspect,focal,0,0]}
+      return this.view
+    }
+    // Intersect a pointer ray with the same curved surface used for walking.
+    pick(x,y) {
+      if(!this.view) return null
+      const {eye,forward,right,up,lens}=this.view
+      const ray=add(forward,add(mul(right,x/lens[0]),mul(up,y/lens[1])))
+      for(let t=.08;t<44;t+=.045) {
+        const [X,Y,Z]=add(eye,mul(ray,t))
+        const c=centre(Z),r=edge(Z)
+        const a=clamp(X,c-r,c+r)
+        if(Y<=elevation(a,Z)) return {x:a,z:Z}
+      }
+      return null
+    }
   }
-  const ready=img=>img.complete && img.naturalWidth>0
-  const pi=Math.PI
-  const reduce=matchMedia('(prefers-reduced-motion: reduce)')
-  const sprite={
-    // Source rectangles in the two 2-by-2 sprite sheets, with foot anchors.
-    nori:[[151,0,290,622,173],[756,0,397,620,195],[151,628,323,626,152],[746,628,420,626,195]],
-    moss:[[44,8,563,581,219],[653,8,578,581,230],[35,636,571,585,222],[675,636,555,585,226]]
+
+  function meshSky() {
+    const m=new Mesh(14)
+    for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]) m.vertex([u,v,0],[0,1,0],0xffffff)
+    m.quad(0,1,2,3)
+    return m.seal()
   }
-  const sequence=[1,2,3,0]
-  class Forest {
-    constructor(canvas,deck,trail,found) {
-      this.canvas=canvas
-      this.ctx=canvas.getContext('2d',{alpha:false})
+  function meshStar() {
+    const m=new Mesh(12)
+    for(const sign of [-1,1]) {
+      const a=m.vertex([0,0,sign*.104],[0,0,sign],0xfffbb6)
+      for(let j=0;j<10;j++) {
+        const d=j*TAU/10,r=j%2?.127:.27
+        m.vertex([sin(d)*r,cos(d)*r,0],[sin(d),cos(d),sign*.45],j%2?0xff9d0c:0xffd441)
+        m.indices.push(a,a+1+j,a+1+(j+1)%10)
+      }
+    }
+    return m.seal()
+  }
+  function mote(m,x,y,z,r,c) {
+    const start=m.vertices.length/12
+    for (const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]) m.vertex([x,y,z],[r,0,0],c,13,u,v)
+    m.quad(start,start+1,start+2,start+3)
+  }
+  function pollen() {
+    const m=new Mesh(13)
+    for (let i=0;i<172;i++) {
+      const x=sin(i*814.3)*7.8,y=.4+4.7*((i*.6781)%1),z=24*((i*.73196)%1)-3
+      mote(m,x,y,z,.022+.066*((i*.71321)%1),0xffed85)
+    }
+    return m.seal()
+  }
+  class Scene {
+    constructor(trail,found) {
       this.trail=trail
       this.found=found
-      this.deck=deck
-      this.images=Object.fromEntries(['river','valley','lake','moss','nori'].map(name=>[name,loadImage(name)]))
-      this.scene='river'
+      this.camera=new Camera()
+      this.mei=actors.mei()
+      this.totoro=actors.totoro()
+      this.sky=meshSky()
+      this.star=meshStar()
+      this.pollen=pollen()
+      this.glint=new Mesh(13)
+      mote(this.glint,0,0,0,.5,0xffcf49)
+      this.glint.seal()
+      this.sections=new Map()
       this.time=0
+      this.dusk=this.night=0
       this.sparks=[]
-      this.leaves=Array.from({length:13},()=>[Math.random(), Math.random(), 0.5+Math.random()])
-      this.fireflies=Array.from({length:65},()=>[Math.random(), Math.random()*.84, Math.random()*6.28])
-      this.resize()
-      new ResizeObserver(()=>this.resize()).observe(deck)
-      window.addEventListener('resize',()=>this.resize())
     }
-    resize() {
-      const {width:w,height:h}=this.canvas.getBoundingClientRect()
-      const dpi=Math.min(2,devicePixelRatio || 1)
-      this.canvas.width=Math.round(w*dpi)
-      this.canvas.height=Math.round(h*dpi)
-      this.ctx.setTransform(dpi,0,0,dpi,0,0)
-      this.w=w;this.h=h
-      this.ground=Math.min(h*.663,this.deck.getBoundingClientRect().top-h*.062)
-      this.unit=Math.min(h*.195,w*.229,this.ground*.337)
-      this.tileWidth=Math.max(w,1.65*h)
-      this.render(0)
-    }
-    switchTo(scene) {
-      if (this.scene===scene) return
-      this.previous=this.scene
-      this.scene=scene
-      this.transition=0
-    }
-    point(x,y) {
-      return {x:this.trail.camera+(x-this.w/2)/this.unit, y:clamp((y-this.ground)/this.unit,-.235,.235)}
-    }
-    x(world) {return this.w*.5+(world-this.trail.camera)*this.unit}
-    y(depth) {return this.ground+depth*this.unit}
-    // Prepare one repeat of the forest with its tree trunks overlapping.
-    // Never mirror a sky or a landmark. All three scenes use the same crop.
-    panorama(name) {
-      const image=this.images[name]
-      if (!ready(image)) return null
-      this.tiles??={}
-      if (this.tiles[name]) return this.tiles[name]
-      const tile=document.createElement('canvas')
-      const overlap=Math.round(image.width*.146)
-      const edge=Math.floor(overlap/2)
-      const period=image.width-overlap
-      tile.width=period
-      tile.height=image.height
-      const g=tile.getContext('2d')
-      g.drawImage(image,-edge,0)
-      const seam=document.createElement('canvas')
-      seam.width=overlap
-      seam.height=tile.height
-      const ctx=seam.getContext('2d')
-      ctx.drawImage(image,0,0)
-      const fade=ctx.createLinearGradient(0,0,overlap,0)
-      fade.addColorStop(0,'transparent')
-      fade.addColorStop(.21,'transparent')
-      fade.addColorStop(.79,'black')
-      fade.addColorStop(1,'black')
-      ctx.globalCompositeOperation='destination-in'
-      ctx.fillStyle=fade
-      ctx.fillRect(0,0,overlap,tile.height)
-      ctx.globalCompositeOperation='destination-over'
-      ctx.drawImage(image,-period,0)
-      g.drawImage(seam,-edge,0)
-      g.drawImage(seam,period-edge,0)
-      this.tiles[name]=tile
-      return tile
-    }
-    backdrop(name,opacity) {
-      const {ctx:g,w,h,tileWidth:tw,ground,trail,unit}=this
-      const image=this.panorama(name)
-      if (!image) return
-      const offset=trail.camera*unit
-      const first=Math.floor((offset-w/2)/tw+.5)
-      const band=Math.round(ground+unit*.38)
-      const lower=Math.round(image.height*.803)
-      g.save()
-      g.globalAlpha=opacity
-      for (let i=first;i<=first+1;i++) {
-        const left=Math.round(w*.5+(i-.5)*tw-offset)
-        const width=Math.ceil(tw)+1
-        g.save()
-        g.translate(left,0)
-        g.drawImage(image,0,0,image.width,lower,0,0,width,band)
-        g.drawImage(image,0,lower,image.width,image.height-lower,0,band,width,h-band+1)
-        g.restore()
-      }
-      g.restore()
-    }
-    glow(x,y,r,color) {
-      const g=this.ctx
-      const grad=g.createRadialGradient(x,y,0,x,y,r)
-      grad.addColorStop(0,color)
-      grad.addColorStop(1,'rgba(255,211,71,0)')
-      g.fillStyle=grad
-      g.fillRect(x-r,y-r,2*r,2*r)
-    }
-    dust() {
-      const {ctx:g,time:t,w,h,trail,unit:u}=this
-      g.save()
-      g.globalCompositeOperation='lighter'
-      for (const [x,y,phase] of this.fireflies) {
-        const a=phase+t*.75
-        const px=((x*w+Math.sin(a)*17-trail.camera*u*.7)%w+w)%w
-        const py=y*h+Math.cos(a*1.2)*16
-        const fade=.5+.5*Math.sin(phase*9+t*1.34)
-        const radius=(1.45+Math.sin(phase*5)*.72)*Math.min(1.6,u/150)
-        if (fade<.06) continue
-        g.globalAlpha=.68*fade
-        this.glow(px,py,radius*5,'rgba(255,215,85,.65)')
-        g.beginPath()
-        g.arc(px,py,radius,0,pi*2)
-        g.fillStyle='#fff4a8';g.fill()
-      }
-      g.restore()
-    }
-    foliage() {
-      const {ctx:g,time:t,w,h,unit:u,trail}=this
-      for (const [x,y,s] of this.leaves) {
-        const py=((y+.051*t*s)%1)*h
-        const px=((x*w+Math.sin(t*s)*49+t*10-trail.camera*u*1.38)%w+w)%w
-        g.save()
-        g.translate(px,py)
-        g.rotate(Math.sin(t*s)*1.2+x*4)
-        g.scale(u/150*s,u/150*s*Math.cos(x+t*1.4))
-        g.globalAlpha=.86
-        g.fillStyle=this.scene==='lake' ? '#90b4a1' : (s>1 ? '#bec849' : '#719d36')
-        g.beginPath();g.moveTo(-8,0);g.quadraticCurveTo(-1,-7,9,0);g.quadraticCurveTo(1,6,-8,0);g.fill()
-        g.restore()
+    switchTo(name) {
+      this.mood=name
+      if(!this.time) {
+        this.night=Number(name==='lake')
+        this.dusk=Number(name==='valley')
       }
     }
-    actor(who) {
-      const {ctx:g,unit:u,time:t,trail}=this
-      const actor=trail[who], isMoss=who==='moss'
-      const x=this.x(actor.x), y=this.y(actor.y)
-      const img=this.images[isMoss?'moss':'nori']
-      if (!ready(img)) return
-      const phase=actor.phase
-      const frame=actor.moving?sequence[Math.floor(phase)%4] : isMoss && !reduce.matches && t%6.5>6.19 ? 2:0
-      const [sx,sy,sw,sh,anchor]=sprite[isMoss?'moss':'nori'][frame]
-      const facing=actor.face*(isMoss?-1:1)
-      const height=(isMoss?1.81:1.15)*u*(1+actor.y*.12)
-      const scale=height/sh
-      const bounce=actor.moving && !reduce.matches?Math.abs(Math.sin(phase*pi/2))*.029*u:0
-      g.save()
-      g.translate(x,y)
-      g.scale(facing,1)
-      g.save()
-      g.scale((isMoss?.86:.40)*u,.09*u)
-      const shade=g.createRadialGradient(0,0,0,0,0,1)
-      shade.addColorStop(0,'#2617029e')
-      shade.addColorStop(.55,'#46251160')
-      shade.addColorStop(1,'#47271000')
-      g.fillStyle=shade;g.fillRect(-1,-1,2,2)
-      g.restore()
-      if (this.scene==='lake') this.glow(0,-height*.27,u*.63,'rgba(254,178,51,.24)')
-      g.translate(0,-bounce+height*.009)
-      if (this.scene==='lake') g.globalAlpha=.97
-      g.drawImage(img,sx,sy,sw,sh,-anchor*scale,-height,sw*scale,height)
-      g.restore()
-    }
-    sparkle(x,y,r) {
-      const g=this.ctx
-      g.beginPath()
-      g.moveTo(x,y-r)
-      g.quadraticCurveTo(x+r*.07,y-r*.07,x+r*.76,y)
-      g.quadraticCurveTo(x+r*.07,y+r*.07,x,y+r)
-      g.quadraticCurveTo(x-r*.07,y+r*.07,x-r*.76,y)
-      g.quadraticCurveTo(x-r*.07,y-r*.07,x,y-r)
-      g.fillStyle='#fffad3';g.fill()
-    }
-    stars() {
-      const {trail,ctx:g,unit:u}=this
-      const t=reduce.matches ? 0 : this.time
-      for (const s of trail.stars) {
-        if (this.found.has(s.id)) continue
-        const x=this.x(s.x), y=this.y(s.y)
-        if (x<-u*.2 || x>this.w+u*.2) continue
-        const r=clamp(u*.097,10,21)
-        g.save();g.translate(x,y)
-        g.fillStyle='#683c1e45'
-        g.beginPath();g.ellipse(0,0,r*.65,r*.18,0,0,pi*2);g.fill()
-        g.translate(0,-r*(1.85+.25*Math.sin(t*2+s.phase)))
-        this.glow(0,0,r*2.35,'rgba(255,227,77,.98)')
-        g.rotate(Math.sin(t*.95+s.phase)*.14)
-        g.beginPath()
-        for (let i=0;i<10;i++) {
-          const a=i*pi/5-pi/2, len=r*(i%2?.53:1)
-          g.lineTo(Math.cos(a)*len,Math.sin(a)*len)
-        }
-        g.closePath()
-        const color=g.createLinearGradient(0,-r,0,r)
-        color.addColorStop(0,'#fff6a1');color.addColorStop(.5,'#ffd149');color.addColorStop(1,'#f8a324')
-        g.fillStyle=color;g.fill();g.lineJoin='round'
-        g.strokeStyle='#be7b22';g.lineWidth=3.5;g.stroke()
-        g.strokeStyle='#fff4b0';g.lineWidth=2;g.stroke()
-        this.sparkle(-r*.24,-r*.22,r*.32)
-        this.sparkle(r,-r*.93,r*(.3+.18*Math.sin(t*2)))
-        this.sparkle(-r*1.12,-r*.42,r*.21)
-        g.restore()
-      }
-      if (reduce.matches) { this.sparks.length=0;return }
-      for (const s of this.sparks) {
-        const age=(t-s.t)/.76
-        if (age>=1) continue
-        for (let i=0;i<9;i++) {
-          this.sparkle(this.x(s.x)+Math.sin(i*2.4)*age*u*.42,this.y(s.y)-(.25+age*(i%4+1)*.18)*u,(1-age)*u*.065)
-        }
-      }
-      this.sparks=this.sparks.filter(s=>t-s.t<.76)
-    }
-    render(dt) {
-      if (!this.unit) return
+    paint(renderer,dt,aspect,safe,talking=false) {
       this.time+=dt
-      if (this.previous && this.transition<1 && !reduce.matches) {
-        this.backdrop(this.previous,1)
-        if (ready(this.images[this.scene])) this.transition=Math.min(1,this.transition+dt*.7)
-        this.backdrop(this.scene,this.transition)
-      } else this.backdrop(this.scene,1)
-      if (!reduce.matches) this.dust()
-      this.stars()
-      const playerFirst=this.trail.child.y<this.trail.moss.y
-      this.actor(playerFirst?'child':'moss')
-      this.actor(playerFirst?'moss':'child')
-      if (!reduce.matches) this.foliage()
+      const {child,totoro,stars,utils}=this.trail
+      const view=this.camera.frame(child,dt,aspect,safe)
+      view.lens[2]=this.dusk=approach(this.dusk,Number(this.mood==='valley'),1.35,dt)
+      view.lens[3]=this.night=approach(this.night,Number(this.mood==='lake'),1.35,dt)
+      renderer.begin({...view,clock:this.time,mei:point(child),totoro:point(totoro)})
+      const draw=(mesh,matrix=I)=>renderer.draw(mesh,matrix)
+      draw(this.sky)
+      this.mei(draw,child,this.time,talking)
+      this.totoro(draw,totoro,this.time,talking)
+      const index=Math.round(child.z/16)
+      for(const [i,mesh] of this.sections) if (Math.abs(i-index)>3) {
+        renderer.dispose(mesh)
+        this.sections.delete(i)
+      }
+      for(const delta of [0,1,-1,2,-2,3,-3]) {
+        if (delta*view.forward[2]<-1.26) continue
+        const i=index+delta
+        if(!this.sections.has(i)) this.sections.set(i,buildSection(i,utils))
+        draw(this.sections.get(i))
+      }
+      const glints=[]
+      for(const star of stars) if (!this.found.has(star.id)) {
+        const {x,y,z,phase}=star
+        const h=y+.111*sin(this.time*2.38+phase)
+        draw(this.star,pose(x,h,z,.83*sin(phase+this.time*1.45),.06,.16*sin(this.time)))
+        glints.push(pose(x,h,z-.09))
+      }
+      renderer.glow(true)
+      for(const matrix of glints) draw(this.glint,matrix)
+      this.sparks=this.sparks.filter(s=>this.time-s.t<.72)
+      for(const {x,y,z,t} of this.sparks) for(let j=0;j<12;j++) {
+        const age=this.time-t,a=j*2.4,r=age*1.27
+        const mat=pose(x+sin(a)*r,y+(.6+j*.18-age*2.7)*age,z+r*cos(a))
+        const scale=(.72-age)*.4
+        mat[0]=mat[5]=mat[10]=scale
+        draw(this.glint,mat)
+      }
+      for(const dz of [-1,0,1]) draw(this.pollen,pose(sin(this.time*.28),.25*sin(this.time*.82),24*(Math.floor(child.z/24)+dz)))
+      renderer.glow(false)
     }
   }
-  window.Forest=Forest
+
+  class WebGLStage {
+    constructor(gl,problem) {
+      this.gl=gl
+      this.cache=new Map()
+      const program=gl.createProgram()
+      for (const [type,source] of [[gl.VERTEX_SHADER,shaders.vertex],[gl.FRAGMENT_SHADER,shaders.fragment]]) {
+        const shader=gl.createShader(type)
+        gl.shaderSource(shader,source)
+        gl.compileShader(shader)
+        if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader))
+        gl.attachShader(program,shader)
+        gl.deleteShader(shader)
+      }
+      gl.linkProgram(program)
+      if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program))
+      gl.useProgram(program)
+      this.loc={}
+      for(const name of ['model[0]','eye','right','up','forward','lens','clock','mei','totoro'])
+        this.loc[name]=gl.getUniformLocation(program,name)
+      gl.enable(gl.DEPTH_TEST)
+      gl.depthFunc(gl.LEQUAL)
+      gl.blendFunc(gl.SRC_ALPHA,gl.ONE)
+      for (const [i,name] of ['earth','leaves','sky'].entries()) {
+        const tex=gl.createTexture()
+        const bind=()=>{
+          gl.activeTexture(gl.TEXTURE0+i)
+          gl.bindTexture(gl.TEXTURE_2D,tex)
+        }
+        bind()
+        gl.uniform1i(gl.getUniformLocation(program,name),i)
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+        const fill=[[167,172,89,255],[27,79,49,0],[125,200,235,255]][i]
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(fill))
+        const image=new Image()
+        image.onload=()=>{
+          try {
+            bind()
+            gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image)
+            gl.generateMipmap(gl.TEXTURE_2D)
+          } catch {problem()}
+        }
+        image.onerror=problem
+        image.src=window.WalkArt?.[name] || 'art/'+name+'.webp'
+      }
+    }
+    begin(uniforms) {
+      const gl=this.gl
+      gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)
+      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+      for (const key of ['eye','right','up','forward','mei','totoro']) gl.uniform3fv(this.loc[key],uniforms[key])
+      gl.uniform4fv(this.loc.lens,uniforms.lens)
+      gl.uniform1f(this.loc.clock,uniforms.clock)
+    }
+    draw(mesh,matrix) {
+      const gl=this.gl
+      if(!this.cache.has(mesh)) {
+        const vao=gl.createVertexArray()
+        const vbo=gl.createBuffer(),ibo=gl.createBuffer()
+        this.cache.set(mesh,{vao,vbo,ibo})
+        gl.bindVertexArray(vao)
+        gl.bindBuffer(gl.ARRAY_BUFFER,vbo)
+        gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.STATIC_DRAW)
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo)
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW)
+        for(let i=0;i<4;i++) {
+          gl.enableVertexAttribArray(i)
+          gl.vertexAttribPointer(i,3,gl.FLOAT,false,48,12*i)
+        }
+      } else gl.bindVertexArray(this.cache.get(mesh).vao)
+      gl.uniform4fv(this.loc['model[0]'],matrix)
+      gl.drawElements(gl.TRIANGLES,mesh.indices.length,gl.UNSIGNED_INT,0)
+    }
+    glow(active) {
+      const gl=this.gl
+      gl.depthMask(!active)
+      if(active) gl.enable(gl.BLEND)
+      else gl.disable(gl.BLEND)
+    }
+    dispose(mesh) {
+      const record=this.cache.get(mesh)
+      if(!record) return
+      this.gl.deleteVertexArray(record.vao)
+      this.gl.deleteBuffer(record.vbo)
+      this.gl.deleteBuffer(record.ibo)
+      this.cache.delete(mesh)
+    }
+  }
+  class Forest extends Scene {
+    constructor(canvas,deck,trail,found) {
+      super(trail,found)
+      this.canvas=canvas
+      this.deck=deck
+      const setup=()=>{
+        const problem=()=>{
+          const msg=document.getElementById('graphicsError')
+          msg.hidden=false
+          msg.textContent='Could not load the forest. Open the single-file game or start the local server.'
+        }
+        try {
+          const gl=canvas.getContext('webgl2',{alpha:false,antialias:true})
+          if (!gl) throw Error('WebGL 2 unavailable')
+          this.renderer=new WebGLStage(gl,problem)
+          document.getElementById('graphicsError').hidden=true
+        } catch(error) {
+          console.error(error)
+          document.getElementById('graphicsError').hidden=false
+        }
+      }
+      canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.renderer=null})
+      canvas.addEventListener('webglcontextrestored',setup)
+      setup()
+    }
+    point(x,y) {
+      const r=this.canvas.getBoundingClientRect()
+      return this.camera.pick((x-r.left)*2/r.width-1,1-(y-r.top)*2/r.height)
+    }
+    render(dt,talking) {
+      if(!this.renderer) return
+      const c=this.canvas
+      const {width:w,height:h}=c.getBoundingClientRect()
+      if(!w || !h) return
+      const ratio=Math.min(devicePixelRatio||1,1.6,Math.sqrt(2600000/(w*h)))
+      const width=Math.round(w*ratio),height=Math.round(h*ratio)
+      if(c.width!==width||c.height!==height) {c.width=width;c.height=height}
+      this.paint(this.renderer,dt,w/h,this.deck.getBoundingClientRect().top/h,talking)
+    }
+  }
+  if(node) module.exports={Scene,Camera,WebGLStage,Forest}
+  else window.Forest=Forest
 })()

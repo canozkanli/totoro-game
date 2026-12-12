@@ -1,8 +1,8 @@
 {
   "name": "totoro-game",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "A hand-painted forest walk with Nori, Moss and The Little Prince",
+  "description": "A 3D forest walk with Mei, Totoro and The Little Prince",
   "engines": { "node": ">=22.13" },
   "scripts": { "start": "node server.mjs", "live": "node live.mjs", "test": "node --test" }
 }

@@ -1,76 +1,142 @@
 (() => {
   'use strict'
-  const clamp = (n,min,max) => Math.min(max,Math.max(min,n))
-  const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y)
-  const cap = 2.1
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi))
+  const mix=(a,b,k)=>a+(b-a)*k
+  const approach=(a,b,rate,dt)=>mix(a,b,1-Math.exp(-rate*dt))
+  const turn=(a,b,rate,dt)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*(1-Math.exp(-rate*dt))
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
+  const cap=3.55
+  const {sin,cos}=Math
 
-  // Distances are in trail units, independent of the canvas size or device pixel ratio.
+  // Y is height. The winding footpath runs along world +Z and crosses a brook.
+  const centre=z=>1.75*sin(.107*z)-1.38*sin(.192*z)+1.6*sin(.063*z)
+  const tangent=z=>Math.atan((centre(z+1.5)-centre(z-.5))*.5)
+  const crossing=z=>((z+31)%96+96)%96-48
+  const onBridge=z=>Math.abs(crossing(z))<6
+  const bridgeY=z=>.08+.66*Math.max(0,1-Math.pow(crossing(z)/6,2))
+  const width=z=>2.16+.32*clamp((Math.abs(crossing(z))-6)*.25,0,1)+.11*sin(z*.63)
+  const edge=z=>1.91+1.58*clamp((Math.abs(crossing(z))-6.6)/3.1,0,1)
+  function elevation(x,z) {
+    if (onBridge(z)) return bridgeY(z)
+    const dx=x-centre(z), k=clamp((Math.abs(crossing(z))-6)/4,0,1)
+    return .08+k*(.18*sin(.27*z)+.13*sin(.53*z+.25*x)+.018*dx*dx)
+  }
+  const constrain=(a,margin=0)=>{
+    const bound=edge(a.z)-margin
+    a.x=centre(a.z)+clamp(a.x-centre(a.z),-bound,bound)
+    a.y=elevation(a.x,a.z)
+  }
+  function walker(x,z,yaw) {
+    return {x,y:elevation(x,z),z,yaw,phase:0,stride:0,moving:false}
+  }
+  // A distinct, stable Web3 seed for each 16-metre section, including negative Z.
+  function groveRandom(section,utils) {
+    const digest=utils.soliditySha3({type:'string',value:'Sunflower grove / v1'},
+      {type:'int32',value:section})
+    let state=Number.parseInt(digest.slice(2,10),16)
+    return ()=>{
+      state=(state+0x6D2B79F5)|0
+      let n=Math.imul(state^state>>>15,1|state)
+      n^=n+Math.imul(n^n>>>7,61|n)
+      return ((n^n>>>14)>>>0)/4294967296
+    }
+  }
   class Trail {
     constructor() {
-      this.child = {x:-0.62,y:0.035,face:1,phase:0,moving:false}
-      this.moss = {x:0.39,y:-0.035,face:-1,phase:0,moving:false}
-      this.camera = 0
-      this.stars = []
-      this.limit = false
+      this.child=walker(-.61,0,0)
+      this.totoro=walker(1.33,1.95,-2.62)
+      this.stars=[]
+      this.limit=false
+      this.side=1
     }
-
-    load(chapter, title, utils) {
-      // Three distinct stars in each chapter. The Web3.js typed hashes identify
-      // collected stars and seed their side, distance and depth on the trail.
-      this.stars = Array.from({length:3},(_,i) => {
-        const id = utils.soliditySha3({type:'string',value:'Forest walk / ' + title},
-          {type:'uint16',value:chapter}, {type:'uint8',value:i})
-        const sample = offset => Number.parseInt(id.slice(offset,offset+2),16) / 255
-        return {id,x:this.child.x + (i===0 ? -1 : 1) * (1.1 + 1.65*i + sample(2)*0.48),
-          y:(sample(4)-0.5)*0.46, phase:sample(6)*Math.PI*2}
+    load(chapter,title,utils) {
+      this.utils=utils
+      this.stars=Array.from({length:3},(_,i)=>{
+        // Retain the original identifiers, so existing collected stars stay collected.
+        const id=utils.soliditySha3({type:'string',value:'Forest walk / '+title},
+          {type:'uint16',value:chapter},{type:'uint8',value:i})
+        const sample=j=>Number.parseInt(id.slice(j,j+2),16)/255
+        const z=this.child.z+5.6+10.2*i+sample(2)*2.45
+        const x=centre(z)+(sample(4)-.5)*2.7
+        return {id,x,y:elevation(x,z)+.73,z,phase:sample(6)*Math.PI*2}
       })
     }
-
-    step(seconds,dx,dy) {
-      const p=this.child, m=this.moss
-      const dt=clamp(seconds,0,0.05)
-      const norm = Math.max(1,Math.hypot(dx,dy))
-      const oldX=p.x, oldY=p.y
-      p.x += dx/norm*dt*1.55
-      p.y = clamp(p.y + dy/norm*dt*0.83,-0.235,0.235)
-      if (dx) p.face = Math.sign(dx)
-
-      const gap = distance(p,m)
-      const follow = gap > 1.09 && dt>0
-      if (follow) {
-        const travel = Math.min(1.36*dt, (gap-1.05)*3.6*dt)
-        m.x += (p.x-m.x)*travel/gap
-        m.y += (p.y-m.y)*travel/gap
-        m.face = p.x > m.x ? 1 : -1
-        m.phase += travel*4.4
-      } else if (gap<.96 && !dx) {
-        // Make room if the player stops just as the two walkers cross.
-        const side=m.x>=p.x?1:-1
-        const step=Math.min(.95*dt,1-gap)
-        m.x+=side*step
-        m.phase+=step*4.4
-        m.face=-side
-      } else if (Math.abs(p.x-m.x)>0.15) m.face = Math.sign(p.x-m.x)
-      // Project the player onto the companion's circle after both actors move.
-      const separation = distance(p,m)
-      this.limit = separation>cap
-      if (this.limit) {
-        p.x = m.x + (p.x-m.x)*cap/separation
-        p.y = m.y + (p.y-m.y)*cap/separation
-      }
-      const stride = Math.hypot(p.x-oldX,p.y-oldY)
-      p.moving = stride>0.0001
-      m.moving = (follow && gap>1.13) || (gap<.96 && !dx)
-      if (!p.moving && Math.abs(p.x-m.x)>.45) p.face=Math.sign(m.x-p.x)
-      p.phase += stride*6.2
-      const mid = (p.x + m.x)/2
-      this.camera += (mid - this.camera) * (1-Math.exp(-4*dt))
-    }
-
     collect(found) {
-      const star = this.stars.find(s => !found.has(s.id) && distance(s,this.child)<0.265)
+      const star=this.stars.find(s=>!found.has(s.id) && distance(this.child,s)<.78)
       if (star) found.add(star.id)
       return star
+    }
+    step(seconds,dx,dz,jog=false) {
+      const dt=clamp(seconds,0,.05)
+      if (!dt) return
+      const p=this.child,m=this.totoro
+      const px=p.x,pz=p.z,mx=m.x,mz=m.z
+      const speed=(jog?4.8:2.18)*dt/Math.max(1,Math.hypot(dx,dz))
+      p.x+=dx*speed
+      p.z+=dz*speed
+      constrain(p)
+      const walking=distance({x:px,z:pz},p)>.0001
+      if (walking) p.yaw=turn(p.yaw,Math.atan2(dx,dz),13,dt)
+
+      // Walk beside Mei. Change sides near a rail and turn to her when she stops.
+      const heading=p.yaw
+      const targetZ=p.z+1.92*cos(heading)
+      const sideRoom=(p.x-centre(p.z))*cos(heading)
+      if (sideRoom>1) this.side=-1
+      if (sideRoom< -1) this.side=1
+      const target={
+        x:p.x+1.6*sin(heading)+1.91*this.side*cos(heading),
+        z:targetZ-1.91*this.side*sin(heading)
+      }
+      constrain(target,.69)
+      const delta=distance(m,target)
+      const travel=Math.min(2.95*dt,delta*(1-Math.exp(-3.5*dt)))
+      if (delta>.035) {
+        m.x+=(target.x-m.x)*travel/delta
+        m.z+=(target.z-m.z)*travel/delta
+      }
+      constrain(m,.69)
+
+      // Resolve both rail and companion constraints, including on curved approaches.
+      const gap=distance(p,m)
+      this.limit=gap>cap
+      if (this.limit) {
+        let lo=0,hi=1
+        const project=t=>{
+          p.x=m.x+(candidateX-m.x)*t
+          p.z=m.z+(candidateZ-m.z)*t
+          constrain(p)
+        }
+        const candidateX=p.x,candidateZ=p.z
+        for (let i=0;i<13;i++) {
+          const mid=(lo+hi)/2
+          project(mid)
+          if (distance(p,m)>cap) hi=mid
+          else lo=mid
+        }
+        project(lo)
+      } else if (gap<1.12) {
+        const a=gap>.001?Math.atan2(m.x-p.x,m.z-p.z):heading
+        m.x=p.x+sin(a)*1.12
+        m.z=p.z+cos(a)*1.12
+        constrain(m,.69)
+        if (distance(p,m)<1.01) {
+          m.z=p.z+Math.sign(m.z-p.z||1)*1.11
+          constrain(m,.69)
+        }
+      }
+      const stride=(a,x,z,cycle)=>{
+        const s=Math.hypot(a.x-x,a.z-z)
+        a.phase+=s*2*Math.PI/cycle
+        a.moving=s>dt*.085
+        a.stride=approach(a.stride,a.moving?clamp(s/dt/1.25,.4,1):0,11,dt)
+      }
+      stride(p,px,pz,jog?1.55:1.12)
+      stride(m,mx,mz,1.56)
+      const looking=!walking && delta<.45
+      const face=looking?Math.atan2((p.x-m.x)*.56,p.z-m.z):
+        (m.moving?Math.atan2(m.x-mx,m.z-mz):heading)
+      m.yaw=turn(m.yaw,face,looking?3:6,dt)
     }
   }
 
@@ -161,7 +227,7 @@
     return facts.find(([pattern])=>pattern.test(question))?.[1] ||
       'I only know a few questions on this walk. Try asking me about the pilot, the rose, the sheep or the fox.'
   }
-  const api={Trail,Reader,answer,distance,cap,clamp}
+  const api={Trail,Reader,answer,distance,cap,clamp,mix,approach,turn,centre,tangent,crossing,onBridge,bridgeY,width,edge,elevation,groveRandom}
   if (typeof module !== 'undefined') module.exports=api
   else window.Grove=api
 })()

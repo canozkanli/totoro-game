@@ -75,7 +75,7 @@
     async start(live,text='',checkOnly=false) {
       if (!live) return text ? this.local(text) : this.recognize()
       this.checkOnly=checkOnly
-      this.update('connecting',checkOnly?'Checking the OpenAI voice connection…':'Moss is getting ready…')
+      this.update('connecting',checkOnly?'Checking the OpenAI voice connection…':'Totoro is getting ready…')
       this.watch(30000,()=>this.fail('Connection timed out. You can try again or use built-in answers.'))
       try {
         const pc=this.connection=new RTCPeerConnection()

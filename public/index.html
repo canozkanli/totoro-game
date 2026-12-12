@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#123d36">
-  <title>The Little Prince · A walk with Moss</title>
+  <title>The Little Prince · A walk with Totoro</title>
   <link rel="icon" href="art/leaf.svg">
   <link rel="stylesheet" href="style.css">
   <script defer src="vendor/web3.min.js"></script>
@@ -12,6 +12,10 @@
   <script defer src="core.js"></script>
   <script defer src="sound.js"></script>
   <script defer src="voice.js"></script>
+  <script defer src="mesh.js"></script>
+  <script defer src="characters.js"></script>
+  <script defer src="landscape.js"></script>
+  <script defer src="shaders.js"></script>
   <script defer src="forest.js"></script>
   <script defer src="game.js"></script>
 </head>
@@ -44,8 +48,8 @@
       <path fill="#4d7043" d="M44 43Q44 19 49 13Q55 28 44 43M41 47Q53 36 63 38Q58 48 41 47M17 71Q40 58 54 70Q26 77 17 71"/></symbol>
   </svg>
 
-  <main id="game" aria-label="A forest walk with Nori and Moss">
-    <canvas id="forest" aria-label="Nori and Moss on a forest trail. Walk with W A S D or touch the path."></canvas>
+  <main id="game" aria-label="A forest walk with Mei and Totoro">
+    <canvas id="forest" aria-label="Mei and Totoro on a forest trail. Walk with W A S D or tap the path. Drag to look around."></canvas>
     <div class="shade"></div>
     <header>
       <button id="chapters" title="Browse chapters (C)" aria-label="Browse chapters">
@@ -63,19 +67,20 @@
         <button class="glass circle" id="options" title="Settings and controls" aria-label="Settings and controls"><svg class="icon"><use href="#settings"/></svg></button>
       </nav>
     </header>
+    <div id="graphicsError" role="alert" hidden>To see the forest, enable WebGL 2 in your browser and reload.</div>
     <div id="toast" role="status" hidden></div>
 
     <section id="deck" aria-label="Story controls">
       <div class="move">
         <div class="keys" aria-label="Movement keys">
-          <button data-dir="w" aria-label="Walk up">W</button><button data-dir="a" aria-label="Walk left">A</button>
-          <button data-dir="s" aria-label="Walk down">S</button><button data-dir="d" aria-label="Walk right">D</button>
-        </div><span>Move</span>
+          <button data-dir="w" aria-label="Walk forward">W</button><button data-dir="a" aria-label="Walk left">A</button>
+          <button data-dir="s" aria-label="Walk back">S</button><button data-dir="d" aria-label="Walk right">D</button>
+        </div><span>Move · Drag to look</span>
       </div>
       <article class="paper" id="caption">
         <div class="portrait" aria-hidden="true"><span></span><svg><use href="#sprig"/></svg></div>
         <div class="words">
-          <div class="speaker"><b id="speaker">Moss</b><span class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
+          <div class="speaker"><b id="speaker">Totoro</b><span class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
           <p id="line" aria-live="polite"></p>
         </div>
         <div class="transport">
@@ -83,9 +88,9 @@
           <button id="next" title="Next passage (N)" aria-label="Next passage"><svg class="icon"><use href="#forward"/></svg></button>
         </div>
       </article>
-      <button id="ask" title="Ask Moss a question (Q)" aria-label="Ask Moss a question">
+      <button id="ask" title="Ask Totoro a question (Q)" aria-label="Ask Totoro a question">
         <span class="round-mic"><svg class="icon"><use href="#mic"/></svg></span>
-        <span>Ask Moss <kbd>Q</kbd></span>
+        <span>Ask Totoro <kbd>Q</kbd></span>
       </button>
     </section>
 
@@ -102,9 +107,10 @@
         <label class="setting">Forest sounds <input type="checkbox" id="ambience" checked></label>
         <label class="setting">Walk automatically <input type="checkbox" id="auto"></label>
         <label class="setting">Reading speed <select id="speed"><option value="0.8">Slower</option><option value="1" selected>Normal</option><option value="1.25">Faster</option></select></label>
-        <h3>Playing together</h3>
-        <p>You’re Nori. Walk with <strong>W A S D</strong>, arrow keys or a touch on the trail. Moss follows. When he falls behind, slow down to let him catch up.</p>
-        <p><strong>Space</strong> plays or pauses. <strong>N</strong> skips ahead. <strong>C</strong> opens chapters. <strong>Q</strong> asks Moss a question. <strong>Esc</strong> closes a panel.</p>
+        <div class="guide"><div aria-hidden="true"></div><h3>Walking as Mei</h3></div>
+        <p>Use <strong>W A S D</strong>, arrow keys or tap the path. Hold <strong>Shift</strong> to run. Stay close to Totoro.</p>
+        <p>Drag to turn the camera. Scroll to zoom. Press <strong>R</strong> or double-tap to look down the trail again.</p>
+        <p><strong>Space</strong> plays or pauses. <strong>N</strong> skips ahead. <strong>C</strong> opens chapters. <strong>Q</strong> asks Totoro a question. <strong>Esc</strong> closes a panel.</p>
         <button class="textbutton" id="restart">Read from the beginning</button>
       </div>
       <div id="questions" hidden>
@@ -123,7 +129,7 @@
         <p id="notice" class="byline"></p>
       </div>
     </dialog>
-    <noscript>Please enable JavaScript to walk with Moss.</noscript>
+    <noscript>Please enable JavaScript to walk with Totoro.</noscript>
   </main>
 </body>
 </html>

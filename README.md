@@ -1,25 +1,32 @@
-# The Little Prince · A walk with Moss
+# The Little Prince · A walk with Totoro
 
-Walk as Nori through a riverside forest, a mountain valley and a moonlit lakeshore. Moss, a red panda spirit, tells an original eight-chapter retelling of Antoine de Saint-Exupéry’s *The Little Prince*. There are 24 fallen stars to find. You can stop anywhere to ask about the story.
+Walk through a 3D forest as Mei. Totoro carries a basket of sunflowers and tells an eight-chapter retelling of Antoine de Saint-Exupéry’s *The Little Prince*. The trail winds past hydrangeas, stone lanterns and a river, moving from daylight through sunset to a moonlit walk. Find 24 stars and stop anywhere to ask Totoro about the story.
 
-![Nori and Moss on the riverside trail](docs/river.jpg)
+![Mei and Totoro by the forest bridge, rendered from the 3D game](docs/river.jpg)
 
 ## Play
 
-Open [public/index.html](public/index.html) from a local copy in a modern browser. Click the play button or begin walking. All artwork, Web3.js and the story ship with the game. No package installation, wallet or account is needed for the built-in experience.
+Use a WebGL 2 browser with graphics acceleration enabled. On a Mac, open **Start-Live-Voice.command** for the live version. For the built-in version, run `node server.mjs` and open [the local game](http://127.0.0.1:4173). To play without a server, run `node standalone.mjs` once and open **Totoro-3D.html**. This packs the textures into the page so browsers can use them from disk.
+
+Use Node.js 22.13 or newer for the server and export. The game includes all dependencies and needs no package installation, wallet or blockchain connection.
 
 | Control | Action |
 | --- | --- |
-| W A S D, arrows, or tap the path | Walk. Moss follows and keeps you in reach. |
+| W A S D or arrows | Walk relative to the camera. W follows the bends until you turn the camera yourself. |
+| Shift | Run. Mei slows at the edge of Totoro’s reach. |
+| Click or tap the ground | Walk towards that spot |
+| Drag on the scene | Orbit Mei and look up or down |
+| Scroll | Zoom |
+| R or double-tap | Return to the trailing view down the path |
 | Space | Play or pause the story |
-| Q | Open Ask Moss. Choose Speak, type, or select the chapter question. |
+| Q | Open Ask Totoro. Choose Speak, type, or select the chapter question. |
 | N | Skip to the next passage |
 | C or the book title | Choose a chapter or check found stars |
 | M / F | Mute / full screen where supported |
 | Gear | Voice, forest sounds, reading speed and automatic walking |
 | Esc | Close a panel or open settings |
 
-The browser narrates with an installed English voice when available. Captions also work without speech. The game saves the current passage, settings and collected stars in local storage when permitted. Manual movement turns off automatic walking.
+The browser narrates with an installed English voice when available. Captions also work without speech. The game saves the current passage, settings and collected stars in local storage when permitted. Use the same browser and local address to retain progress from the earlier version. Manual movement turns off automatic walking.
 
 ## Live voice with OpenAI Realtime
 
@@ -33,7 +40,7 @@ If the voice check fails, the panel shows a short diagnostic and lets you retry 
 
 ### Optional persistent configuration
 
-The launcher also reads `OPENAI_API_KEY` from the environment or a local `.env` file. To configure the project manually, copy `.env.example` to `.env` and enter the key there. Keep this plaintext file private. It is ignored by Git. Run `node server.mjs` and visit [http://127.0.0.1:4173](http://127.0.0.1:4173). Open **Ask Moss** and choose **Check connection** to test without speaking.
+The launcher also reads `OPENAI_API_KEY` from the environment or a local `.env` file. To configure the project manually, copy `.env.example` to `.env` and enter the key there. Keep this plaintext file private. It is ignored by Git. Run `node server.mjs` and visit [http://127.0.0.1:4173](http://127.0.0.1:4173). Open **Ask Totoro** and choose **Check connection** to test without speaking.
 
 The server first requests `gpt-4o-mini-realtime`. OpenAI [lists its retirement date](https://developers.openai.com/api/docs/deprecations) as January 20, 2027. If the API rejects the model as unavailable, the server tries `gpt-realtime-2.1-mini` once. Set `REALTIME_FALLBACK_MODEL=none` for strict selection, or change `REALTIME_MODEL`. The answer panel displays the model used. No API key goes into the client or the standalone export.
 
@@ -48,17 +55,19 @@ node --test
 node standalone.mjs
 ```
 
-Tests use in-memory server requests, simulated voice events and the real Web3.js bundle. They require no microphone, network, paid calls or credentials. The export creates `The-Little-Prince.html` with embedded art and scripts. Open it for the standalone experience. The export excludes the live voice server.
+Tests exercise the movement constraints, Web3 world generation, mesh geometry, camera, saved star IDs, bundled game, story playback and simulated voice sessions. They need no microphone, network, paid calls or credentials. The exported `Totoro-3D.html` contains the art and browser scripts and excludes the live voice server.
 
 ## Source
 
 - [book.js](public/book.js) contains all 73 passages and the chapter prompts.
-- [core.js](public/core.js) controls movement, the reading position and local answers. Web3.js computes a typed Keccak hash for each chapter and star. The hash determines where the star appears and identifies it in the saved collection. No blockchain transactions are made.
-- [forest.js](public/forest.js) draws the scrolling landscapes, hand-painted sprite frames, lighting and particle effects on Canvas.
+- [core.js](public/core.js) controls movement, reading position and local answers. Web3.js hashes each section number to seed the forest layout, and hashes chapter and star indices to determine star positions and persistent IDs.
+- [mesh.js](public/mesh.js) and [characters.js](public/characters.js) build the articulated models in local joint coordinates. Both actors have full 3D geometry.
+- [landscape.js](public/landscape.js) builds sections of the trail, river, bridges, gates and vegetation as the player moves.
+- [forest.js](public/forest.js) implements the third-person camera, ground picking, scene streaming and WebGL 2 drawing. [shaders.js](public/shaders.js) provides cel shading, textured terrain, moving foliage, water, stars and atmospheric lighting.
 - [sound.js](public/sound.js) handles narration, generated forest ambience and musical cues.
 - [voice.js](public/voice.js) and [server.mjs](server.mjs) coordinate voice questions and audio playback.
 - [game.js](public/game.js) ties together input, controls, local storage and chapters.
 
-Nori and Moss are original characters. The generated illustrations depict their own forest walk. The story is an abridged retelling in new words.
+The models and portraits adapt the supplied Totoro and Mei references for this fan project. The landscape textures and portraits were generated for this game. The game uses custom meshes and an abridged retelling in new words.
 
 The unmodified [Web3.js 1.10.4 browser bundle](https://github.com/web3/web3.js/tree/3ebb811b42473efe37c1a9c5f924d3258deefc13) is included under LGPL-3.0-or-later. See [the vendor directory](public/vendor) for the license, notices, and GPL and LGPL texts.

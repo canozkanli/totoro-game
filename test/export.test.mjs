@@ -7,11 +7,11 @@ import {build} from '../standalone.mjs'
 test('standalone version embeds all art and executable code in order without server credentials',()=>{
   const html=build()
   const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1])
-  assert.equal(scripts.length,8)
+  assert.equal(scripts.length,12)
   for(const source of scripts) new Script(source)
   assert.ok(!/<script[^>]*src=|rel="stylesheet"/.test(html))
   assert.ok(!html.includes('OPENAI_API_KEY'))
-  for (const img of ['lake','valley','river','nori','moss']) {
+  for (const img of ['portraits','sky','earth','leaves']) {
     const bytes=readFileSync(new URL('../public/art/'+img+'.webp',import.meta.url))
     assert.ok(scripts[0].includes(bytes.toString('base64')))
   }

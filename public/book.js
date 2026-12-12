@@ -119,7 +119,7 @@
         'At sunrise the pilot could find no trace of him. He took comfort in the thought that the prince had reached his rose.',
         'Years later, he still wonders about the sheep. He drew the muzzle, you see, but forgot the strap to fasten it.',
         'Sometimes he imagines the rose safe beneath her glass. Sometimes he worries. The whole sky changes with that one small thought.',
-        'Listen, Nori. Beyond the leaves, can you hear it? Somewhere up there, a little laugh is travelling all the way to us.'
+        'Listen, Mei. Beyond the leaves, can you hear it? Somewhere up there, a little laugh is travelling all the way to us.'
       ]
     }
   ]

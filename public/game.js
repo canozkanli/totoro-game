@@ -21,8 +21,9 @@
   const keys=new Set()
   const panel=$('panel')
   const controls=[$('speak'),$('inquiry'),$('suggest')]
+  let grab=null, lastTap=null
   let pointer=null, current=-1, question=null, live=false, manual=false, toastTimer
-  let lastWarning=-10
+  let lastWarning=-10, answering=false
   const reader=new Reader(pages,voice,render,Number.isInteger(saved.index)?saved.index:0)
   if (/^https?:$/.test(location.protocol)) {
     fetch('/api/status').then(r=>r.json()).then(status=>{
@@ -78,6 +79,7 @@
 
   function clearMove() {
     keys.clear()
+    grab=null
     pointer=null
     document.querySelectorAll('.keys .down').forEach(b=>b.classList.remove('down'))
   }
@@ -116,6 +118,7 @@
   function dismiss() {
     if (!panel.open) return
     question?.close()
+    answering=false
     question=null
     panel.close()
     woods.update(document.hidden)
@@ -127,7 +130,7 @@
     woods.update(true)
     clearMove()
     reader.hold('panel')
-    const titles={contents:'The Little Prince',preferences:'Walk settings',questions:'Ask Moss'}
+    const titles={contents:'The Little Prince',preferences:'Walk settings',questions:'Ask Totoro'}
     for (const id of Object.keys(titles)) $(id).hidden=id!==name
     $('panelTitle').textContent=titles[name]
     if (name==='contents') chaptersPanel()
@@ -136,6 +139,7 @@
     panel.scrollTop=0
   }
   function prepareQuestion(message) {
+    answering=false
     const online=live&&!manual
     $('mode').textContent=online?'Live answers · OpenAI Realtime':'Built-in story answers'
     $('voiceControls').hidden=!live
@@ -159,6 +163,7 @@
     const task=new Question({
       settings,page:reader.index,
       update(stage,message) {
+        answering=stage==='answer'
         $('prompt').textContent=message
         controls.forEach(el=>el.hidden=true)
         $('speak').hidden=stage!=='listening'
@@ -171,7 +176,7 @@
       complete() {
         if (!checkOnly) return dismiss()
         question=null
-        prepareQuestion('Connected. Select Speak to ask Moss a question, or close this window to start the story.')
+        prepareQuestion('Connected. Select Speak to ask Totoro a question, or close this window to start the story.')
         $('mode').textContent='Connected · '+task.model
       },
       failed(message) {
@@ -242,7 +247,8 @@
       if (e.code==='KeyQ' && !$('questions').hidden && e.target.tagName!=='INPUT' && !e.repeat && !$('speak').hidden) $('speak').click()
       return
     }
-    const actions={Space:togglePlay,KeyQ:()=>show('questions'),KeyC:()=>show('contents'),
+    if (e.code==='ShiftLeft'||e.code==='ShiftRight') {keys.add(e.code);return}
+    const actions={KeyR:()=>forest.camera.reset(),Space:togglePlay,KeyQ:()=>show('questions'),KeyC:()=>show('contents'),
       KeyM:changeSound,KeyN:()=>$('next').click(),KeyF:()=>$('screen').click(),Escape:()=>show('preferences')}
     if (!map[e.code] && !actions[e.code]) return
     e.preventDefault()
@@ -250,7 +256,10 @@
     if (map[e.code]) direction(map[e.code],true)
     else actions[e.code]()
   })
-  window.addEventListener('keyup',e=>{if (map[e.code]) direction(map[e.code],false)})
+  window.addEventListener('keyup',e=>{
+    keys.delete(e.code)
+    if (map[e.code]) direction(map[e.code],false)
+  })
   window.addEventListener('blur',clearMove)
   document.addEventListener('visibilitychange',()=>{
     if (document.hidden) {
@@ -277,30 +286,65 @@
   const canvas=$('forest')
   canvas.onpointerdown=e=>{
     if (!e.isPrimary || e.button!==0) return
-    walk()
     canvas.setPointerCapture(e.pointerId)
-    pointer=forest.point(e.clientX,e.clientY)
+    grab={x:e.clientX,y:e.clientY,dragging:false}
   }
   canvas.onpointermove=e=>{
-    if (canvas.hasPointerCapture(e.pointerId)) pointer=forest.point(e.clientX,e.clientY)
+    if (!grab || !canvas.hasPointerCapture(e.pointerId)) return
+    const dx=e.clientX-grab.x,dy=e.clientY-grab.y
+    if (!grab.dragging && Math.hypot(dx,dy)<5) return
+    grab={x:e.clientX,y:e.clientY,dragging:true}
+    forest.camera.drag(dx,dy)
   }
-  canvas.onpointercancel=()=>{pointer=null}
+  canvas.onpointerup=e=>{
+    if (!grab || !e.isPrimary) return
+    const tap=!grab.dragging
+    grab=null
+    if(!tap) return
+    if(lastTap && e.timeStamp-lastTap.time<320 && Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<24) {
+      forest.camera.reset()
+      lastTap=pointer=null
+      return
+    }
+    lastTap={time:e.timeStamp,x:e.clientX,y:e.clientY}
+    pointer=forest.point(e.clientX,e.clientY)
+    if(pointer) walk()
+  }
+  canvas.onpointercancel=()=>{grab=null}
+  canvas.addEventListener('wheel',e=>{
+    if(e.ctrlKey) return
+    e.preventDefault()
+    forest.camera.zoom=Grove.clamp(forest.camera.zoom+e.deltaY*(e.deltaMode===1?.09:.003),-.84,2.8)
+  },{passive:false})
 
   let last=performance.now()
   function animate(now) {
     const dt=Math.min(.05,(now-last)/1000)
     last=now
     if (reader.playing) hasStarted=true
-    if (!panel.open && !document.hidden) {
-      let dx=Number(keys.has('d'))-Number(keys.has('a'))
-      let dy=Number(keys.has('s'))-Number(keys.has('w'))
-      if (dx || dy) pointer=null
+    if (panel.open && !document.hidden) {
+      // Keep the forest visible during the initial voice check and Q&A.
+      // Input and the reading cursor remain suspended until the panel closes.
+      forest.render(dt,answering && !settings.muted)
+    } else if (!document.hidden) {
+      const side=Number(keys.has('d'))-Number(keys.has('a'))
+      const ahead=Number(keys.has('w'))-Number(keys.has('s'))
+      const jog=keys.has('ShiftLeft')||keys.has('ShiftRight')
+      let [dx,dz]=forest.camera.move(side,ahead)
+      if (side || ahead) pointer=null
       else if (pointer) {
         const d=distance(pointer,trail.child)
-        if (d<.04) pointer=null
-        else { dx=(pointer.x-trail.child.x)/d;dy=(pointer.y-trail.child.y)/d }
-      } else if (settings.auto && reader.active) dx=1
-      trail.step(dt,dx,dy)
+        if (d<.07) pointer=null
+        else {
+          const size=Math.max(d,dt*(jog?4.8:2.18))
+          dx=(pointer.x-trail.child.x)/size
+          dz=(pointer.z-trail.child.z)/size
+        }
+      } else if (settings.auto && reader.active) {
+        dx=Grove.centre(trail.child.z+1)-trail.child.x
+        dz=1
+      }
+      trail.step(dt,dx,dz,jog)
       const star=trail.collect(found)
       if (star) {
         forest.sparks.push({...star,t:forest.time})
@@ -311,10 +355,10 @@
         else if (ids[current].every(id=>found.has(id))) toast('All three chapter stars found!')
       }
       if (trail.limit && !settings.auto && forest.time-lastWarning>14) {
-        toast('Stay close to Moss')
+        toast('Stay close to Totoro')
         lastWarning=forest.time
       }
-      forest.render(dt)
+      forest.render(dt,reader.active && settings.spoken && !settings.muted)
     }
     requestAnimationFrame(animate)
   }

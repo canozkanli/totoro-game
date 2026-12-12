@@ -28,7 +28,7 @@ test('file serving is scoped to the public game and the status route never revea
   for (const path of ['/.env','/.env.example','/../server.mjs','/test/game.test.mjs','/art/%2e%2e/server.mjs']) {
     assert.equal((await send(server,path,'GET')).code,404)
   }
-  assert.equal((await send(server,'/art/nori.webp','GET')).headers['Content-Type'],'image/webp')
+  assert.equal((await send(server,'/art/portraits.webp','GET')).headers['Content-Type'],'image/webp')
   assert.equal((await send(server,'/api/status','GET')).body,'{"live":true}')
   assert.equal((await send(gameServer({}))).code,503)
 })

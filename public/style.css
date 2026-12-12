@@ -24,7 +24,7 @@ button:not(:disabled):active {transform:scale(.96)}
 .symbols {position:absolute;width:0;height:0}
 #game {height:100vh;height:100dvh;position:relative;isolation:isolate;overflow:hidden;user-select:none}
 canvas,.shade {position:absolute;inset:0;width:100%;height:100%}
-canvas {touch-action:none;background:#406e50 url(art/river.webp) center / cover no-repeat}
+canvas {touch-action:none;cursor:grab;background:#406e50 url(art/sky.webp) center / cover no-repeat}
 .shade {pointer-events:none;background:
   radial-gradient(ellipse 65% 35% at 0 0,rgba(5,27,19,.64),transparent 87%),
   linear-gradient(to bottom,rgba(8,29,23,.37),transparent 23%,transparent 72%,rgba(6,23,17,.48) 98%)}
@@ -50,9 +50,15 @@ nav {gap:12px}
 #score {gap:7px;padding:0 15px;height:46px;font-size:18px;font-weight:650;font-variant-numeric:tabular-nums}
 #score .icon,.stars .icon {color:#ffcb51;filter:drop-shadow(0 1px 2px #bd710a6b)}
 #score .total {opacity:.8;font-size:.87em;font-weight:500}
+canvas:active {cursor:grabbing}
+#graphicsError {position:absolute;inset:40% 10% auto;text-align:center;background:#133932ed;padding:15px;border-radius:16px}
+.guide {display:flex;align-items:center;gap:13px;margin-top:20px}
+.guide div {width:64px;height:64px;border-radius:50%;background:#edd38e url(art/portraits.webp) right center / 200% 100%}
+#preferences .guide h3 {margin:0}
 #toast {position:absolute;left:50%;top:19%;transform:translateX(-50%);white-space:nowrap;text-align:center;padding:10px 20px;background:#173d34ed;box-shadow:0 3px 16px #07261636;border:1px solid var(--border);border-radius:30px;font-weight:600;pointer-events:none;font-size:14px}
 #deck {position:absolute;left:50%;transform:translateX(-50%);bottom:max(4.2vh,env(safe-area-inset-bottom));width:min(100% - var(--gap)*2, 1510px);justify-content:space-between;pointer-events:none}
 .move,#ask {display:grid;place-items:center;gap:10px;width:14%;font-weight:600;font-size:16px;text-shadow:0 1px 6px #051c15,0 0 12px #051c15}
+.move>span {white-space:nowrap;font-size:clamp(11px,1vw,15px)}
 .keys {display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
 .keys button,kbd {display:grid;place-items:center;background:#12342fbe;border:1.4px solid #f8f0cebf;border-radius:8px;box-shadow:0 2px 0 #f6e7b69e,0 4px 5px #0a2e1baa;backdrop-filter:blur(6px);font:600 15px var(--sans);height:32px;width:33px;touch-action:none}
 .keys button:first-child {grid-column:2}
@@ -72,7 +78,7 @@ kbd {display:inline-grid;width:21px;height:21px;border-radius:5px;font-size:12px
 }
 .paper#caption {width:min(68%, 940px);min-height:clamp(138px,16.6vh,176px);gap:clamp(16px,1.75vw,32px);padding:22px clamp(22px,2vw,38px);position:relative}
 .portrait {position:relative;flex:none;width:clamp(72px,6.75vw,112px);aspect-ratio:1/1;border-radius:50%;border:2px solid #ffefd0;box-shadow:0 0 0 1.5px #bf9e55,0 2px 4px #72491c35;background:radial-gradient(ellipse at 62% 38%,#ffe6a0,#c6bc79)}
-.portrait span {display:block;position:absolute;inset:0;background-image:url(art/moss.webp);background-size:350% auto;background-position:7.2% .5%;border-radius:50%}
+.portrait span {display:block;position:absolute;inset:0;background-image:url(art/portraits.webp);background-size:200% 100%;background-position:0 50%;border-radius:50%}
 .portrait svg {position:absolute;width:54%;height:60%;bottom:-14%;left:-19%;transform:rotate(-45deg);filter:drop-shadow(0 1px 0 #fffae6)}
 .words {flex:1;min-width:0}
 .speaker {gap:12px;font:700 clamp(19px,1.5vw,27px)/1.1 var(--face);color:var(--evergreen)}
